@@ -5,6 +5,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/": "Dashboard",
   "/search": "Search",
   "/collection": "Collection",
+  "/turntable": "Turntable",
   "/settings": "Settings",
   "/login": "Login",
   "/register": "Register",

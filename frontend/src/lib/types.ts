@@ -111,3 +111,33 @@ export interface RecommendationsResponse {
   last_error: string | null;
   provider: string | null;
 }
+
+/** An owned record, slim, as the Turntable endpoints return it. */
+export interface TurntableRecord {
+  id: string;
+  title: string;
+  artist: string;
+  image_url: string | null;
+  last_played_at: string | null;
+}
+
+export interface Play {
+  id: string;
+  item_id: string;
+  played_at: string;
+  title: string;
+  artist: string;
+  image_url: string | null;
+}
+
+export interface TurntablePick {
+  item: TurntableRecord;
+  reason: string | null;
+}
+
+export interface AskJob {
+  status: "pending" | "done" | "failed";
+  picks: TurntablePick[];
+  fallback: boolean;
+  message: string | null;
+}

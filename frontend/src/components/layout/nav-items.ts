@@ -14,6 +14,7 @@ export const topNavItems: NavItem[] = [
   { path: "/", label: "Dashboard", icon: "Home" },
   { path: "/search", label: "Search", icon: "Search" },
   { path: "/up-next", label: "Up Next", icon: "Bookmark" },
+  { path: "/turntable", label: "Turntable", icon: "Vinyl" },
   { path: "/recommendations", label: "For You", icon: "Sparkles" },
 ];
 
