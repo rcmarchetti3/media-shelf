@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.models.play_log import PlayLog
+from app.schemas.collection import CollectionItemResponse
 
 # Same list as frontend/src/lib/statuses.ts WANT_STATUSES
 WANT_STATUSES: tuple[str, ...] = ("want_to_watch", "want_to_play", "wishlist")
@@ -52,3 +53,12 @@ async def play_stats(db: AsyncSession, item_id: uuid.UUID) -> tuple[datetime | N
     )
     last, count = row.one()
     return last, count
+
+
+async def item_response(db: AsyncSession, item: CollectionItem) -> CollectionItemResponse:
+    """The item as the API returns it, with play stats for vinyl."""
+    response = CollectionItemResponse.model_validate(item)
+    if item.media_type != "vinyl":
+        return response
+    last_played_at, play_count = await play_stats(db, item.id)
+    return response.model_copy(update={"last_played_at": last_played_at, "play_count": play_count})

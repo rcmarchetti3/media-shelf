@@ -124,3 +124,31 @@ def test_choose_shuffles_list_order():
     run("x", recs, client)
     assert sorted(client.prompt_titles) == sorted(r.title for r in recs)
     assert client.prompt_titles != [r.title for r in recs]
+
+
+def test_choose_malformed_output_falls_back():
+    # Truncated JSON from the model surfaces as ValueError from json.loads
+    result = run("x", records(6), FakeClient(error=ValueError("Expecting ',' delimiter")))
+    assert result["fallback"] is True
+    assert result["message"] == MESSAGES["failed"]
+
+
+def test_choose_non_dict_output_falls_back():
+    result = run("x", records(6), FakeClient(["not", "a", "dict"]))
+    assert result["message"] == MESSAGES["failed"]
+
+
+def test_choose_times_out_to_offline():
+    class Hung(FakeClient):
+        async def chat_json(self, system, user, schema):
+            await asyncio.sleep(5)
+
+    async def scenario():
+        lock = asyncio.Lock()
+        result = await choose("x", records(6), client=Hung(), lock=lock, now=NOW,
+                              rng=random.Random(1), timeout=0.05)
+        return result, lock.locked()
+
+    result, still_locked = asyncio.run(scenario())
+    assert result["message"] == MESSAGES["offline"]
+    assert still_locked is False

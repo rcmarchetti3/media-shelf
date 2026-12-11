@@ -38,6 +38,9 @@ MESSAGES = {
     "empty": "No records on your shelf yet.",
 }
 JOB_TTL = timedelta(minutes=10)
+# Give up on the model (waiting for it included) well before the page looks stuck;
+# the client read timeout alone is 10 minutes
+ASK_TIMEOUT_SECONDS = 120
 
 _jobs: dict[str, dict] = {}
 # Keep references so running jobs aren't garbage-collected mid-flight
@@ -60,6 +63,7 @@ async def choose(
     lock: asyncio.Lock,
     now: datetime,
     rng: random.Random,
+    timeout: float = ASK_TIMEOUT_SECONDS,
 ) -> dict:
     if not records:
         return {"picks": [], "fallback": False, "message": MESSAGES["empty"]}
@@ -73,12 +77,19 @@ async def choose(
     shuffled = list(records)
     rng.shuffle(shuffled)
     pool = fit_to_budget(shuffled, now)
-    async with lock:
-        try:
-            raw, _ = await client.chat_json(*build_prompt(mood, pool, now), pick_schema(len(pool)))
-        except (OllamaUnavailable, ClaudeRefused, httpx.HTTPError, anthropic.APIError):
-            return _fallback(records, rng, "offline")
-    picks = validate_picks(raw, pool)
+
+    async def ask_model():
+        async with lock:
+            return await client.chat_json(*build_prompt(mood, pool, now), pick_schema(len(pool)))
+
+    try:
+        raw, _ = await asyncio.wait_for(ask_model(), timeout)
+    except (TimeoutError, OllamaUnavailable, ClaudeRefused, httpx.HTTPError, anthropic.APIError):
+        return _fallback(records, rng, "offline")
+    except (ValueError, KeyError, TypeError):
+        # Malformed or truncated output from the model
+        return _fallback(records, rng, "failed")
+    picks = validate_picks(raw, pool) if isinstance(raw, dict) else []
     if not picks:
         return _fallback(records, rng, "failed")
     return {

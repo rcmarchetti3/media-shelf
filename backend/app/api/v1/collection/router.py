@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
-from app.services.plays import play_stats
+from app.services.plays import item_response
 from app.schemas.collection import (
     CollectionItemCreate,
     CollectionItemResponse,
@@ -88,11 +88,7 @@ async def get_collection_item(
     item = await get_item(db, current_user.id, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    response = CollectionItemResponse.model_validate(item)
-    if item.media_type == "vinyl":
-        last_played_at, play_count = await play_stats(db, item.id)
-        response = response.model_copy(update={"last_played_at": last_played_at, "play_count": play_count})
-    return response
+    return await item_response(db, item)
 
 
 @router.patch("/{item_id}", response_model=CollectionItemResponse)
@@ -105,7 +101,8 @@ async def update_collection_item(
     item = await update_item(db, current_user.id, item_id, data)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    return item
+    # Keep play stats in the response, or the record page loses them after an edit
+    return await item_response(db, item)
 
 
 @router.delete("/{item_id}", status_code=204)

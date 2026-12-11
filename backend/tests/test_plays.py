@@ -20,3 +20,30 @@ def test_wishlist_not_owned():
 
 def test_book_not_owned_vinyl():
     assert is_owned_vinyl(CollectionItem(media_type="book", title="Dune", status="owned")) is False
+
+
+def test_item_response_adds_play_stats_for_vinyl():
+    import asyncio
+    import uuid
+    from datetime import UTC, datetime
+
+    from app.services.plays import item_response
+
+    played = datetime(2026, 12, 1, tzinfo=UTC)
+
+    class Row:
+        def one(self):
+            return played, 3
+
+    class StubDB:
+        async def execute(self, _query):
+            return Row()
+
+    now = datetime(2026, 12, 11, tzinfo=UTC)
+    item = CollectionItem(
+        id=uuid.uuid4(), user_id=uuid.uuid4(), media_type="vinyl", title="Kind of Blue",
+        metadata_={}, tags=[], is_favorite=False, added_at=now, updated_at=now,
+    )
+    response = asyncio.run(item_response(StubDB(), item))
+    assert response.play_count == 3
+    assert response.last_played_at == played
