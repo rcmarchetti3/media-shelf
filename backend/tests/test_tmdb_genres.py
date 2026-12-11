@@ -51,3 +51,17 @@ def test_unconfigured_skips_call():
     client = FakeTMDB(configured=False)
     assert asyncio.run(fetch_genres("movie", 5, client=client)) is None
     assert client.calls == []
+
+
+def test_unexpected_error_gives_none():
+    # e.g. TMDB returns a non-dict body (AttributeError) or an odd id makes a bad URL
+    client = FakeTMDB(error=AttributeError("'list' object has no attribute 'get'"))
+    assert asyncio.run(fetch_genres("movie", 5, client=client)) is None
+
+
+def test_slow_tmdb_gives_none():
+    class Slow(FakeTMDB):
+        async def get_movie(self, movie_id):
+            await asyncio.sleep(5)
+
+    assert asyncio.run(fetch_genres("movie", 5, client=Slow(), timeout=0.05)) is None
