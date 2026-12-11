@@ -6,6 +6,7 @@ real search result), and the model only picks from that list and explains why.
 That keeps a small local model from recommending things that don't exist.
 """
 
+import random
 import re
 import time
 import uuid
@@ -24,9 +25,10 @@ from app.services.external.igdb import igdb_client
 from app.services.external.ollama import ollama_client
 from app.services.external.rawg import rawg_client
 from app.services.external.tmdb import tmdb_client
+from app.services.plays import WANT_STATUSES
+from app.services.taste import LABELS, taste_profile
 from app.services.taste import creator as _creator  # noqa: F401  (re-exported; Turntable uses it)
 
-PROFILE_PER_TYPE = 6
 TMDB_SEEDS_PER_TYPE = 3
 TMDB_RECS_PER_SEED = 4
 MAX_CANDIDATES = 40
@@ -34,11 +36,6 @@ MAX_PICKS = 10
 # Most recent feedback titles put in prompts; older ones still filter, just silently
 FEEDBACK_IN_PROMPT = 20
 
-# How much a status says "I liked this", on top of the star rating
-STATUS_WEIGHT = {
-    "completed": 2, "beat": 2, "watched": 2,
-    "watching": 1, "playing": 1, "reading": 1, "owned": 1,
-}
 SUGGESTABLE_TYPES = ["vinyl", "book", "game", "audiobook"]
 
 
@@ -51,35 +48,23 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def collection_text(profile: dict[str, str]) -> str:
+    """Every media type's summary, for the ranking step."""
+    return "\n\n".join(profile.values())
 
 
-def _score(item: CollectionItem) -> int:
-    return (item.rating or 0) * 2 + (3 if item.is_favorite else 0) + STATUS_WEIGHT.get(item.status or "", 0)
-
-
-def build_profile(items: list[CollectionItem]) -> dict[str, list[CollectionItem]]:
-    """Top items per media type: what the owner rated, favorited or finished,
-    newest first among ties. A few per type keeps the prompt small enough for
-    CPU inference while still covering every kind of media they collect."""
-    by_type: dict[str, list[CollectionItem]] = {}
-    for item in items:
-        if item.status == "dropped":
-            continue
-        by_type.setdefault(item.media_type, []).append(item)
-    return {
-        media_type: sorted(group, key=lambda i: (_score(i), i.added_at), reverse=True)[:PROFILE_PER_TYPE]
-        for media_type, group in by_type.items()
-    }
-
-
-def _profile_text(profile: dict[str, list[CollectionItem]]) -> str:
-    lines = []
-    for media_type, group in profile.items():
-        for item in group:
-            creator = _creator(item)
-            stars = f" {item.rating}/5" if item.rating else ""
-            lines.append(f"- [{media_type}] {item.title}{f' by {creator}' if creator else ''}{stars}")
-    return "\n".join(lines)
+def pick_seeds(
+    items: list[CollectionItem], media_type: str, rng: random.Random, n: int = TMDB_SEEDS_PER_TYPE
+) -> list[CollectionItem]:
+    """A few owned, not-dropped titles with a TMDB id, different each run."""
+    eligible = [
+        i for i in items
+        if i.media_type == media_type
+        and i.status not in WANT_STATUSES
+        and i.status != "dropped"
+        and (i.metadata_ or {}).get("tmdb_id")
+    ]
+    return rng.sample(eligible, min(n, len(eligible)))
 
 
 def _feedback_text(feedback: list[RecommendationFeedback]) -> str:
@@ -125,13 +110,12 @@ async def _search_one(media_type: str, title: str, creator: str) -> dict | None:
     return None
 
 
-async def _tmdb_candidates(profile: dict[str, list[CollectionItem]]) -> list[dict]:
+async def _tmdb_candidates(items: list[CollectionItem], rng: random.Random) -> list[dict]:
     if not tmdb_client.is_configured:
         return []
     candidates = []
     for media_type in ("movie", "show"):
-        seeds = [i for i in profile.get(media_type, []) if (i.metadata_ or {}).get("tmdb_id")]
-        for seed in seeds[:TMDB_SEEDS_PER_TYPE]:
+        for seed in pick_seeds(items, media_type, rng):
             try:
                 recs = await tmdb_client.recommendations(media_type, seed.metadata_["tmdb_id"])
             except httpx.HTTPError:
@@ -195,8 +179,11 @@ def _rank_schema(pool_size: int) -> dict:
     }
 
 
-async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
+async def build_recommendations(
+    db: AsyncSession, user_id: uuid.UUID, rng: random.Random | None = None
+) -> dict:
     started = time.monotonic()
+    rng = rng or random.Random()
     items = list(
         (await db.execute(select(CollectionItem).where(CollectionItem.user_id == user_id))).scalars()
     )
@@ -209,9 +196,10 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
             )
         ).scalars()
     )
-    profile = build_profile(items)
-    # The dislikes ride along with the profile, so both model steps see them
-    profile_text = _profile_text(profile) + _feedback_text(feedback)
+    # A bounded summary of each media type, from the whole collection
+    profile = taste_profile(items, rng)
+    # The dislikes ride along with the summaries, so both model steps see them
+    feedback_text = _feedback_text(feedback)
     # Waved-off picks are excluded exactly like owned items
     owned_ids = {(i.media_type, i.external_id) for i in items if i.external_id}
     owned_ids |= {(f.media_type, f.external_id) for f in feedback}
@@ -223,6 +211,7 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
     #    These go first so the candidate cap below can't crowd them out.
     candidates, suggested_count = [], 0
     for media_type in (t for t in SUGGESTABLE_TYPES if t in profile):
+        summary = profile[media_type]
         # Name what they've already seen or passed on, so suggestions aren't spent on it
         known = [f.title for f in feedback if f.media_type == media_type][:FEEDBACK_IN_PROMPT]
         avoid = f"\nDon't suggest these, they already know them: {'; '.join(known)}." if known else ""
@@ -232,7 +221,7 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
                 "that are NOT in their library. Use exact official titles."
             ),
             user=(
-                f"Their favorites:\n{profile_text}\n\n"
+                f"Their {LABELS[media_type].lower()} collection:\n{summary}{feedback_text}\n\n"
                 f"Suggest {SUGGESTIONS_PER_TYPE} {SUGGEST_HINTS[media_type]}, "
                 f"matched to the tastes above.{avoid}"
             ),
@@ -247,7 +236,7 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
     verified_count = len(candidates)
 
     # 2. Real candidates for film/TV straight from TMDB
-    candidates += await _tmdb_candidates(profile)
+    candidates += await _tmdb_candidates(items, rng)
 
     # 3. Drop owned and duplicate candidates
     seen, pool = set(), []
@@ -270,7 +259,7 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
             "that names a specific title from their library."
         ),
         user=(
-            f"Their favorites:\n{profile_text}\n\nCandidates:\n{listing}\n\n"
+            f"Their collection:\n{collection_text(profile)}{feedback_text}\n\nCandidates:\n{listing}\n\n"
             f"Pick the {MAX_PICKS} best matches, varied across media types."
         ),
         schema=_rank_schema(len(pool)),
@@ -290,7 +279,7 @@ async def build_recommendations(db: AsyncSession, user_id: uuid.UUID) -> dict:
         "recommendations": picks,
         "stats": {
             "library_items": len(items),
-            "profile_items": sum(len(g) for g in profile.values()),
+            "summary_chars": len(collection_text(profile)),
             "suggested": suggested_count,
             "verified": verified_count,
             "candidates": len(pool),
