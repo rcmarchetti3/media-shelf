@@ -22,11 +22,16 @@ def is_owned_vinyl(item: CollectionItem) -> bool:
     return item.media_type == "vinyl" and item.status not in WANT_STATUSES
 
 
+def owned_clause():
+    """Items the user has, not ones they want: no status, or any non-want status."""
+    return or_(CollectionItem.status.is_(None), CollectionItem.status.not_in(WANT_STATUSES))
+
+
 def _owned_vinyl_filter(user_id: uuid.UUID):
     return (
         CollectionItem.user_id == user_id,
         CollectionItem.media_type == "vinyl",
-        or_(CollectionItem.status.is_(None), CollectionItem.status.not_in(WANT_STATUSES)),
+        owned_clause(),
     )
 
 

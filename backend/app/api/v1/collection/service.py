@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
+from app.services.plays import owned_clause
 
 
 async def create_item(
@@ -152,10 +153,12 @@ async def delete_item(
 async def get_stats(
     db: AsyncSession, user_id: uuid.UUID
 ) -> dict:
+    # Counts are of what's owned: want-list items are left out, as on the
+    # collection pages the dashboard plaques link to
     # Total count
     total_result = await db.execute(
         select(func.count(CollectionItem.id)).where(
-            CollectionItem.user_id == user_id
+            CollectionItem.user_id == user_id, owned_clause()
         )
     )
     total = total_result.scalar()
@@ -163,7 +166,7 @@ async def get_stats(
     # Count by type
     type_counts = await db.execute(
         select(CollectionItem.media_type, func.count(CollectionItem.id))
-        .where(CollectionItem.user_id == user_id)
+        .where(CollectionItem.user_id == user_id, owned_clause())
         .group_by(CollectionItem.media_type)
     )
     counts = {row[0]: row[1] for row in type_counts.all()}
