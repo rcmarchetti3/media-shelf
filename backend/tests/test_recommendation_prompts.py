@@ -31,3 +31,13 @@ def test_pick_seeds_other_type_ignored():
 
 def test_collection_text_joins():
     assert collection_text({"vinyl": "A", "book": "B"}) == "A\n\nB"
+
+
+def test_clean_reason_drops_copied_summary_lines():
+    from app.services.recommendations import clean_reason
+
+    assert clean_reason("Loved: Dark Matter ★5") == ""
+    assert clean_reason("Also in the collection: Silo") == ""
+    assert clean_reason("Didn't finish: Narcos") == ""
+    assert clean_reason("  Wants: Hannibal") == ""
+    assert clean_reason("*Like Mr. Robot*, it's a tense tech thriller.") == "Like Mr. Robot, it's a tense tech thriller."

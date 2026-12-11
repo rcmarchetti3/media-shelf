@@ -48,6 +48,20 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+# Summary line labels; a "reason" that starts with one was copied, not written
+_SUMMARY_LABELS = re.compile(
+    r"^\s*(Loved|Also in the collection|Didn't finish|Wants|Genres|Styles|Decades|Most-owned \w+):",
+    re.IGNORECASE,
+)
+
+
+def clean_reason(text: str) -> str:
+    """Plain text; empty if the model echoed a summary line instead of a sentence."""
+    # Small models like *italic* titles; the UI shows plain text
+    text = (text or "").replace("*", "").strip()
+    return "" if _SUMMARY_LABELS.match(text) else text
+
+
 def collection_text(profile: dict[str, str]) -> str:
     """Every media type's summary, for the ranking step."""
     return "\n\n".join(profile.values())
@@ -255,8 +269,11 @@ async def build_recommendations(
     ranked, stats = await llm().chat_json(
         system=(
             "You pick recommendations for a collector from a numbered candidate list. "
-            "Only use candidate numbers from the list. Each reason is one short sentence "
-            "that names a specific title from their library."
+            "Only use candidate numbers from the list. Each reason is one short, complete "
+            "sentence in your own words saying why they'd enjoy it, naming a title they own "
+            "and enjoyed (from Loved or Also in the collection) that it resembles, e.g. "
+            "\"A tense tech-paranoia thriller in the vein of Mr. Robot.\" Never copy lines "
+            "from the collection summary, and never cite titles under Wants or Didn't finish."
         ),
         user=(
             f"Their collection:\n{collection_text(profile)}{feedback_text}\n\nCandidates:\n{listing}\n\n"
@@ -271,8 +288,7 @@ async def build_recommendations(
         n = p.get("candidate")
         if isinstance(n, int) and 0 <= n < len(pool) and n not in used:
             used.add(n)
-            # Small models like *italic* titles; the UI shows plain text
-            reason = p.get("reason", "").replace("*", "").strip()
+            reason = clean_reason(p.get("reason", ""))
             picks.append({**pool[n], "reason": reason})
 
     return {
