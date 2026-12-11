@@ -36,6 +36,7 @@ class Record:
     rating: int | None
     is_favorite: bool
     last_played_at: datetime | None
+    image_url: str | None = None
 
 
 def _str_list(value) -> list[str]:
@@ -59,6 +60,7 @@ def record_from_item(item: CollectionItem, last_played_at: datetime | None) -> R
         rating=item.rating,
         is_favorite=bool(item.is_favorite),
         last_played_at=last_played_at,
+        image_url=item.image_url,
     )
 
 

@@ -138,3 +138,8 @@ def test_build_prompt_surprise_me():
 def test_build_prompt_includes_mood():
     _, user = build_prompt("rainy sunday", [rec("A")], NOW)
     assert "rainy sunday" in user
+
+
+def test_record_from_item_keeps_cover():
+    item = CollectionItem(id=uuid.uuid4(), media_type="vinyl", title="X", image_url="https://c/x.jpg")
+    assert record_from_item(item, None).image_url == "https://c/x.jpg"

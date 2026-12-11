@@ -29,12 +29,14 @@ CHECK_INTERVAL_SECONDS = 3600
 STARTUP_DELAY_SECONDS = 60
 
 # One model run at a time: Ollama serves a single request at once anyway,
-# and this keeps a button press from racing the hourly loop.
-_lock = asyncio.Lock()
+# and this keeps a button press from racing the hourly loop. Turntable asks
+# share it too, so "refreshing" is tracked separately from the lock.
+model_lock = asyncio.Lock()
+_refreshing = False
 
 
 def is_refreshing() -> bool:
-    return _lock.locked()
+    return _refreshing
 
 
 def _provider_label() -> str:
@@ -53,7 +55,19 @@ def _error_message(e: Exception) -> str:
 
 async def refresh_user(user_id: uuid.UUID) -> None:
     """Build and save one user's picks. Raises the model's error after recording it."""
-    async with _lock, async_session() as db:
+    global _refreshing
+    # Set before waiting on the lock, so a refresh queued behind a Turntable
+    # ask already reads as refreshing (and a second press gets a 409)
+    _refreshing = True
+    try:
+        async with model_lock:
+            await _refresh_locked(user_id)
+    finally:
+        _refreshing = False
+
+
+async def _refresh_locked(user_id: uuid.UUID) -> None:
+    async with async_session() as db:
         row = await db.get(Recommendation, user_id) or Recommendation(user_id=user_id)
         row.last_attempt_at = datetime.now(timezone.utc)
         try:
