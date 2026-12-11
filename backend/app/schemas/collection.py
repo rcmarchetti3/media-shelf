@@ -43,6 +43,9 @@ class CollectionItemResponse(BaseModel):
     added_at: datetime
     updated_at: datetime
     added_by_name: str | None = None
+    # Vinyl only; filled in by the item detail endpoint
+    last_played_at: datetime | None = None
+    play_count: int = 0
 
     model_config = {"from_attributes": True, "populate_by_name": True}
 
