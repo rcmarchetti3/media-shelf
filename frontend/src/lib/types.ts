@@ -47,6 +47,9 @@ export interface CollectionItem {
   added_at: string;
   updated_at: string;
   added_by_name: string | null;
+  /** Vinyl only, on the detail endpoint */
+  last_played_at?: string | null;
+  play_count?: number;
 }
 
 export interface PaginatedResponse<T> {

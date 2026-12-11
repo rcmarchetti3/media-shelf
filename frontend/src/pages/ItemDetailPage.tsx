@@ -25,7 +25,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import type { CollectionItem, SearchResult, SearchResponse } from "@/lib/types";
-import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS } from "@/lib/statuses";
+import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
+import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import { RawgCredit } from "@/components/RawgCredit";
 import { getStatusClass } from "@/components/ShelfItem";
 
@@ -170,6 +171,27 @@ export function ItemDetailPage() {
 
   // Dynamic page title
   usePageTitle(item ? item.title : undefined);
+
+  // After logging or undoing a play, update just the play fields
+  const refreshPlays = useCallback(() => {
+    if (!id) return;
+    apiFetch<CollectionItem>(`/collection/${id}`)
+      .then((d) =>
+        setItem((prev) => prev && { ...prev, last_played_at: d.last_played_at, play_count: d.play_count })
+      )
+      .catch(() => {});
+  }, [id]);
+
+  const handlePlay = async () => {
+    if (!id) return;
+    try {
+      const play = await logPlay(id);
+      refreshPlays();
+      undoablePlayToast(play, refreshPlays);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't log that play");
+    }
+  };
 
   const syncFromItem = useCallback((data: CollectionItem) => {
     setItem(data);
@@ -434,6 +456,8 @@ export function ItemDetailPage() {
   const overview = typeof metadata.overview === "string" ? metadata.overview : "";
   const detailKeys = metaKeys.filter((k) => k !== "overview" && formatValue(metadata[k]).trim() !== "");
   const hasDetails = overview || detailKeys.length > 0 || item.notes || (item.tags?.length ?? 0) > 0;
+  const onShelfVinyl = item.media_type === "vinyl" && !WANT_STATUSES.includes(item.status ?? "");
+  const playCount = item.play_count ?? 0;
 
   return (
     <div className="item-page -mx-4 -mt-4 md:-mx-6 md:-mt-6" data-backdrop={item.image_url ? "" : undefined}>
@@ -517,6 +541,19 @@ export function ItemDetailPage() {
                 </span>
               )}
             </div>
+
+            {onShelfVinyl && (
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button type="button" className="glass-pill glass-pill-action" onClick={handlePlay}>
+                  Playing this
+                </button>
+                <span className="hero-meta">
+                  {playCount > 0 && item.last_played_at
+                    ? `Last played ${playedAgo(item.last_played_at)} · Played ${playCount} ${playCount === 1 ? "time" : "times"}`
+                    : "Never played"}
+                </span>
+              </div>
+            )}
 
             {!isEditing && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
