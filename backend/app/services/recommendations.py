@@ -24,6 +24,7 @@ from app.services.external.igdb import igdb_client
 from app.services.external.ollama import ollama_client
 from app.services.external.rawg import rawg_client
 from app.services.external.tmdb import tmdb_client
+from app.services.taste import creator as _creator  # noqa: F401  (re-exported; Turntable uses it)
 
 PROFILE_PER_TYPE = 6
 TMDB_SEEDS_PER_TYPE = 3
@@ -50,15 +51,6 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _creator(item: CollectionItem) -> str:
-    meta = item.metadata_ or {}
-    for key in ("artist", "author", "developer", "director"):
-        if meta.get(key):
-            return str(meta[key])
-    for key in ("artists", "authors"):
-        if isinstance(meta.get(key), list) and meta[key]:
-            return ", ".join(meta[key][:2])
-    return ""
 
 
 def _score(item: CollectionItem) -> int:
