@@ -511,6 +511,19 @@
     0 2px 8px oklch(0.10 0.02 50 / 0.35);
 }
 
+/* Plaques on the dashboard open their section of the collection */
+.stat-plaque-link {
+  display: block;
+  transition: filter 0.18s ease;
+}
+.stat-plaque-link:hover {
+  filter: brightness(1.1);
+}
+.stat-plaque-link:focus-visible {
+  outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
+  outline-offset: 2px;
+}
+
 /* ─── Item page: the cover lights the room ───
    Sequel-style key art, in walnut: the cover is blurred at full strength
    behind the hero and dimmed, then a walnut scrim deepens down the page.

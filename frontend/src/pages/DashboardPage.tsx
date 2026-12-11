@@ -52,7 +52,12 @@ export function DashboardPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {mediaTypes.map((type) => (
-          <div key={type.key} className="stat-plaque rounded-lg p-4 text-center">
+          <Link
+            key={type.key}
+            to={`/collection?type=${type.key}`}
+            aria-label={`${type.label}: open your ${type.label.toLowerCase()}`}
+            className="stat-plaque stat-plaque-link rounded-lg p-4 text-center"
+          >
             <div className="flex items-center justify-between mb-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/70">
                 {type.label}
@@ -74,7 +79,7 @@ export function DashboardPage() {
                 {stats?.[type.key as keyof CollectionStats] ?? 0}
               </p>
             )}
-          </div>
+          </Link>
         ))}
       </div>
 
