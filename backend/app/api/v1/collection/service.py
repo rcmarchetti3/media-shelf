@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
 from app.services.plays import owned_clause
+from app.services.tmdb_genres import fetch_genres, needs_genres
 
 
 async def create_item(
@@ -23,13 +24,20 @@ async def create_item(
         if existing.scalar_one_or_none():
             return None  # Caller handles the 409
 
+    metadata = dict(data.metadata or {})
+    # Search results carry only genre ids; fetch the names (best effort)
+    if needs_genres(data.media_type, metadata):
+        genres = await fetch_genres(data.media_type, metadata["tmdb_id"])
+        if genres:
+            metadata["genres"] = genres
+
     item = CollectionItem(
         user_id=user_id,
         media_type=data.media_type,
         external_id=data.external_id,
         title=data.title,
         image_url=data.image_url,
-        metadata_=data.metadata,
+        metadata_=metadata,
         rating=data.rating,
         status=data.status,
         notes=data.notes,
