@@ -1,13 +1,29 @@
 import { apiFetch } from "./api";
 
-/** Where an Up Next movie/show stands in Seerr. */
-export type DownloadState = "none" | "requested" | "available" | "unknown" | "unavailable";
+/** Where an Up Next movie/show stands in Seerr and the download queue. */
+export type DownloadState =
+  | "none"
+  | "requested"
+  | "downloading"
+  | "stuck"
+  | "available"
+  | "unknown"
+  | "unavailable";
+
+export type DownloadProgress = { percent: number; timeleft: string | null };
+
+export type DownloadStatus = {
+  enabled: boolean;
+  states: Record<string, DownloadState>;
+  progress: Record<string, DownloadProgress>;
+};
 
 export const DOWNLOADABLE_TYPES = ["movie", "show"];
 
-export function fetchDownloadStates(
-  itemIds: string[]
-): Promise<{ enabled: boolean; states: Record<string, DownloadState> }> {
+/** States that can still change on their own, so are worth re-checking. */
+export const ACTIVE_STATES: DownloadState[] = ["requested", "downloading", "stuck"];
+
+export function fetchDownloadStates(itemIds: string[]): Promise<DownloadStatus> {
   return apiFetch("/downloads/status", {
     method: "POST",
     body: JSON.stringify({ item_ids: itemIds }),
@@ -16,4 +32,21 @@ export function fetchDownloadStates(
 
 export function requestDownload(itemId: string): Promise<{ state: DownloadState }> {
   return apiFetch(`/downloads/${itemId}`, { method: "POST" });
+}
+
+/** "07:50:29" → "About 7h 50m left"; "1.02:00:00" → "About 1d 2h left"; null → null */
+export function describeTimeLeft(timeleft: string | null): string | null {
+  if (!timeleft) return null;
+  let days = 0;
+  let clock = timeleft;
+  const head = timeleft.split(":")[0];
+  if (head.includes(".")) {
+    const [d, rest] = timeleft.split(/\.(.*)/s);
+    days = parseInt(d, 10) || 0;
+    clock = rest;
+  }
+  const [h, m] = clock.split(":").map((x) => parseInt(x, 10) || 0);
+  if (days > 0) return `About ${days}d ${h}h left`;
+  if (h > 0) return `About ${h}h ${m}m left`;
+  return `About ${Math.max(m, 1)}m left`;
 }

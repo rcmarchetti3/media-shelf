@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { DownloadButton } from "@/components/DownloadButton";
 import { useAuth } from "@/lib/auth";
-import { DOWNLOADABLE_TYPES, fetchDownloadStates, type DownloadState } from "@/lib/downloads";
+import { useDownloadStates } from "@/hooks/useDownloadStates";
 import {
   Select,
   SelectContent,
@@ -167,27 +167,13 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
     fetchItems();
   }, [fetchItems]);
 
-  // Up Next only: ask Seerr where each movie/show stands. null = no Download buttons.
+  // Up Next only: where each movie/show stands in Seerr and the download queue.
   const { isAdmin } = useAuth();
-  const [downloadStates, setDownloadStates] = useState<Record<string, DownloadState> | null>(null);
-
-  useEffect(() => {
-    setDownloadStates(null);
-    if (section !== "up-next" || !isAdmin || isLoading) return;
-    const ids = items.filter((i) => DOWNLOADABLE_TYPES.includes(i.media_type)).map((i) => i.id);
-    if (ids.length === 0) return;
-    let cancelled = false;
-    fetchDownloadStates(ids)
-      .then((res) => {
-        if (!cancelled && res.enabled) setDownloadStates(res.states);
-      })
-      .catch(() => {
-        /* Seerr status is a nice-to-have; Up Next still works without it */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [section, isAdmin, isLoading, items]);
+  const {
+    states: downloadStates,
+    progress: downloadProgress,
+    setState: setDownloadState,
+  } = useDownloadStates(items, section === "up-next" && isAdmin && !isLoading);
 
   const renderDownload = (item: CollectionItem, className?: string) => {
     const state = downloadStates?.[item.id];
@@ -197,10 +183,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         itemId={item.id}
         title={item.title}
         state={state}
+        progress={downloadProgress[item.id]}
         className={className}
-        onRequested={(next) =>
-          setDownloadStates((prev) => (prev ? { ...prev, [item.id]: next } : prev))
-        }
+        onRequested={(next) => setDownloadState(item.id, next)}
       />
     );
   };
