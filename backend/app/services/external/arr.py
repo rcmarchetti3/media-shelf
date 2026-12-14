@@ -41,6 +41,16 @@ def _seconds(timeleft: str | None) -> float:
     return days * 86400 + h * 3600 + m * 60 + s
 
 
+def _is_stuck(record: dict) -> bool:
+    if record.get("trackedDownloadState") in STUCK_STATES:
+        return True
+    if record.get("trackedDownloadStatus") == "error":
+        return True
+    # Finished downloading but Sonarr/Radarr won't import it ("No files found are eligible…")
+    finished = record.get("status") == "completed" or record.get("sizeleft") == 0
+    return finished and record.get("trackedDownloadStatus") == "warning"
+
+
 def summarize_queue(records: list[dict], tmdb_key: str) -> dict[str, Progress]:
     jobs: dict[str, dict[str, dict]] = {}
     for record in records:
@@ -55,10 +65,7 @@ def summarize_queue(records: list[dict], tmdb_key: str) -> dict[str, Progress]:
         size = sum(r.get("size") or 0 for r in by_job.values())
         left = sum(r.get("sizeleft") or 0 for r in by_job.values())
         percent = int(round(100 * (1 - left / size))) if size else 0
-        stuck = any(
-            r.get("trackedDownloadState") in STUCK_STATES or r.get("trackedDownloadStatus") == "error"
-            for r in by_job.values()
-        )
+        stuck = any(_is_stuck(r) for r in by_job.values())
         timeleft = max((r.get("timeleft") for r in by_job.values()), key=_seconds, default=None)
         result[tmdb_id] = Progress(percent=percent, stuck=stuck, timeleft=timeleft)
     return result
@@ -98,4 +105,8 @@ class ArrClient:
         if response.status_code != 200:
             raise ArrError(f"{self.kind} queue failed ({response.status_code})")
         key = "series" if self.kind == "sonarr" else "movie"
-        return summarize_queue(response.json().get("records", []), key)
+        try:
+            return summarize_queue(response.json().get("records", []), key)
+        except (ValueError, TypeError, AttributeError) as exc:
+            # e.g. a login page or SPA fallback returned instead of the API
+            raise ArrError(f"{self.kind} queue was not understood: {exc}") from exc

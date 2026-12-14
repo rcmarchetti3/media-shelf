@@ -48,5 +48,6 @@ export function describeTimeLeft(timeleft: string | null): string | null {
   const [h, m] = clock.split(":").map((x) => parseInt(x, 10) || 0);
   if (days > 0) return `About ${days}d ${h}h left`;
   if (h > 0) return `About ${h}h ${m}m left`;
-  return `About ${Math.max(m, 1)}m left`;
+  if (m > 0) return `About ${m}m left`;
+  return "Finishing up";
 }

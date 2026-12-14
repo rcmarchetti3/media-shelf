@@ -112,3 +112,34 @@ def test_connect_error_raises():
 def test_not_configured():
     assert ArrClient(url="", api_key="k", kind="sonarr").is_configured is False
     assert ArrClient(url="http://x", api_key="k", kind="sonarr").is_configured is True
+
+
+def test_finished_but_not_importing_is_stuck():
+    # Live case: completed in SAB, Sonarr can't import ("No files found are eligible…")
+    rec = _rec(1, "x", 100, 0, state="importPending", status="warning", timeleft="00:00:00")
+    rec["status"] = "completed"
+    assert summarize_queue([rec], "series")["1"].stuck is True
+
+
+def test_completed_and_importing_normally_is_not_stuck():
+    rec = _rec(1, "x", 100, 0, state="importPending", status="ok")
+    assert summarize_queue([rec], "series")["1"].stuck is False
+
+
+def test_html_body_raises_arr_error():
+    client, _ = _client(lambda r: httpx.Response(200, text="<html>login</html>"))
+    with pytest.raises(ArrError):
+        asyncio.run(client.queue_progress())
+
+
+def test_list_body_raises_arr_error():
+    client, _ = _client(lambda r: httpx.Response(200, json=[1, 2]))
+    with pytest.raises(ArrError):
+        asyncio.run(client.queue_progress())
+
+
+def test_bad_field_types_raise_arr_error():
+    client, _ = _client(lambda r: httpx.Response(
+        200, json={"records": [{"movie": {"tmdbId": 1}, "downloadId": "x", "size": "big", "sizeleft": 1}]}))
+    with pytest.raises(ArrError):
+        asyncio.run(client.queue_progress())
