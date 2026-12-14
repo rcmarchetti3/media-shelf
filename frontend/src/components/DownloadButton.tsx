@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangleIcon, CheckIcon, ClockIcon, DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FixDialog } from "@/components/FixDialog";
 import { ApiError } from "@/lib/api";
 import {
   describeTimeLeft,
@@ -16,14 +17,28 @@ type DownloadButtonProps = {
   state: DownloadState;
   progress?: DownloadProgress;
   onRequested: (state: DownloadState) => void;
+  /** Stuck items get a Fix action when Claude is set up. */
+  fixEnabled?: boolean;
+  /** After a fix is applied, re-check where things stand. */
+  onFixed?: () => void;
   className?: string;
 };
 
 const LABEL = "inline-flex h-6 items-center gap-1 rounded-md pl-1.5 pr-2 text-xs font-medium whitespace-nowrap [&_svg]:size-3";
 
 /** Sends an Up Next movie or show to Seerr, then shows where it stands. */
-export function DownloadButton({ itemId, title, state, progress, onRequested, className }: DownloadButtonProps) {
+export function DownloadButton({
+  itemId,
+  title,
+  state,
+  progress,
+  onRequested,
+  fixEnabled = false,
+  onFixed,
+  className,
+}: DownloadButtonProps) {
   const [busy, setBusy] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const extra = className ?? "";
 
   if (state === "unavailable") return null;
@@ -58,14 +73,47 @@ export function DownloadButton({ itemId, title, state, progress, onRequested, cl
   }
 
   if (state === "stuck") {
-    return (
-      <span
-        className={`${LABEL} border border-destructive/40 bg-background text-foreground ${extra}`}
-        title="The download stalled. Check Sonarr or Radarr."
-      >
+    const label = (
+      <>
         <AlertTriangleIcon strokeWidth={1.5} className="text-destructive" aria-hidden="true" />
         Stuck
-      </span>
+      </>
+    );
+    if (!fixEnabled) {
+      return (
+        <span
+          className={`${LABEL} border border-destructive/40 bg-background text-foreground ${extra}`}
+          title="The download stalled. Check Sonarr or Radarr."
+        >
+          {label}
+        </span>
+      );
+    }
+    return (
+      <>
+        <button
+          type="button"
+          className={`${LABEL} border border-destructive/40 bg-background text-foreground hover:bg-muted ${extra}`}
+          title="The download stalled. Click to have Claude suggest a fix."
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setFixing(true);
+          }}
+        >
+          {label}
+          <span className="text-muted-foreground">· Fix</span>
+        </button>
+        {fixing && (
+          <FixDialog
+            itemId={itemId}
+            title={title}
+            open={fixing}
+            onOpenChange={setFixing}
+            onApplied={() => onFixed?.()}
+          />
+        )}
+      </>
     );
   }
 

@@ -172,7 +172,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   const {
     states: downloadStates,
     progress: downloadProgress,
+    fixEnabled,
     setState: setDownloadState,
+    refresh: refreshDownloads,
   } = useDownloadStates(items, section === "up-next" && isAdmin && !isLoading);
 
   const renderDownload = (item: CollectionItem, className?: string) => {
@@ -184,6 +186,8 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         title={item.title}
         state={state}
         progress={downloadProgress[item.id]}
+        fixEnabled={fixEnabled}
+        onFixed={refreshDownloads}
         className={className}
         onRequested={(next) => setDownloadState(item.id, next)}
       />

@@ -14,6 +14,7 @@ type Loaded = {
   key: string;
   states: Record<string, DownloadState>;
   progress: Record<string, DownloadProgress>;
+  fixEnabled: boolean;
 };
 
 /**
@@ -36,7 +37,12 @@ export function useDownloadStates(items: Entry[], enabled: boolean) {
     fetchDownloadStates(key.split(","))
       .then((res) => {
         if (!cancelled && res.enabled) {
-          setLoaded({ key, states: res.states, progress: res.progress ?? {} });
+          setLoaded({
+            key,
+            states: res.states,
+            progress: res.progress ?? {},
+            fixEnabled: res.fix_enabled ?? false,
+          });
         }
       })
       .catch(() => {
@@ -60,5 +66,14 @@ export function useDownloadStates(items: Entry[], enabled: boolean) {
     setLoaded((prev) => (prev ? { ...prev, states: { ...prev.states, [id]: state } } : prev));
   }, []);
 
-  return { states: current?.states ?? null, progress: current?.progress ?? {}, setState };
+  /** Re-check now (e.g. after a fix was applied). */
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  return {
+    states: current?.states ?? null,
+    progress: current?.progress ?? {},
+    fixEnabled: current?.fixEnabled ?? false,
+    setState,
+    refresh,
+  };
 }

@@ -546,6 +546,8 @@ export function ItemDetailPage() {
                   title={item.title}
                   state={download.states[item.id]}
                   progress={download.progress[item.id]}
+                  fixEnabled={download.fixEnabled}
+                  onFixed={download.refresh}
                   onRequested={(next) => download.setState(item.id, next)}
                 />
               )}

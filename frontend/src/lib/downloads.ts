@@ -16,6 +16,7 @@ export type DownloadStatus = {
   enabled: boolean;
   states: Record<string, DownloadState>;
   progress: Record<string, DownloadProgress>;
+  fix_enabled?: boolean;
 };
 
 export const DOWNLOADABLE_TYPES = ["movie", "show"];
@@ -50,4 +51,29 @@ export function describeTimeLeft(timeleft: string | null): string | null {
   if (h > 0) return `About ${h}h ${m}m left`;
   if (m > 0) return `About ${m}m left`;
   return "Finishing up";
+}
+
+// --- Fix a stuck download with Claude ---
+
+export type FixStatus = "running" | "ready" | "failed" | "applying" | "applied";
+
+export type FixJob = {
+  status: FixStatus;
+  explanation: string | null;
+  steps: string[];
+  results: { summary: string; ok: boolean; detail: string | null }[];
+  message: string | null;
+  usd: number | null;
+};
+
+export function startFix(itemId: string): Promise<{ job_id: string }> {
+  return apiFetch(`/downloads/${itemId}/fix`, { method: "POST" });
+}
+
+export function getFix(jobId: string): Promise<FixJob> {
+  return apiFetch(`/downloads/fix/${jobId}`);
+}
+
+export function applyFix(jobId: string): Promise<FixJob> {
+  return apiFetch(`/downloads/fix/${jobId}/apply`, { method: "POST" });
 }
