@@ -8,6 +8,8 @@ from app.api.v1.recommendations.router import router as recommendations_router
 from app.api.v1.search.router import router as search_router
 from app.api.v1.turntable.router import router as turntable_router
 from app.api.v1.users.router import router as users_router
+from app.api.v1.year.router import public_router as public_year_router
+from app.api.v1.year.router import router as year_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -18,3 +20,5 @@ api_v1_router.include_router(search_router, prefix="/search", tags=["search"])
 api_v1_router.include_router(plays_router, prefix="/plays", tags=["plays"])
 api_v1_router.include_router(turntable_router, prefix="/turntable", tags=["turntable"])
 api_v1_router.include_router(users_router, prefix="/users", tags=["users"])
+api_v1_router.include_router(year_router, prefix="/year", tags=["year"])
+api_v1_router.include_router(public_year_router, prefix="/public/year", tags=["year"])
