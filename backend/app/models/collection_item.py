@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import (
     ARRAY,
     Boolean,
+    DateTime,
     ForeignKey,
     Index,
     SmallInteger,
@@ -41,6 +42,10 @@ class CollectionItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
+    # When it was finished (or dropped); also marks import-day items picked for a year
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     user = relationship("User", back_populates="collection_items", lazy="selectin")
 
@@ -58,4 +63,5 @@ class CollectionItem(Base):
             "user_id", "media_type", "external_id", name="uq_user_media_external"
         ),
         Index("ix_collection_added_at", "added_at"),
+        Index("ix_collection_user_finished", "user_id", "finished_at"),
     )

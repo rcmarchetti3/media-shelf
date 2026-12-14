@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     CLAUDE_EFFORT: str = "medium"
     # Saved picks older than this are rebuilt by the hourly background check
     RECOMMENDATIONS_REFRESH_HOURS: int = 24
+    # Year in Review: zone for year/month boundaries; username whose year list is public ("" = off)
+    YEAR_TZ: str = "America/New_York"
+    PUBLIC_YEAR_USER: str = ""
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000,http://localhost:8080"
 
     @property
