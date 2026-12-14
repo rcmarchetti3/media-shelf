@@ -122,6 +122,15 @@ This uses Claude Opus 5.5 and costs roughly $0.05 per run.
 
 ---
 
+## Downloads via Seerr (optional)
+
+If you run [Seerr](https://docs.seerr.dev) (or Overseerr) in front of Sonarr and Radarr, Up Next shows a **Download** button on movies and shows. Clicking it files a Seerr request by TMDB ID (all seasons for shows) under the API key's account, so it is auto-approved for an admin. The button then reads *Requested* or *Available*. Only admin MediaShelf accounts see it.
+
+```env
+SEERR_URL=http://<seerr-host>:5055
+SEERR_API_KEY=<Seerr → Settings → General → API Key>
+```
+
 ## Quick Start
 
 ### Prerequisites
