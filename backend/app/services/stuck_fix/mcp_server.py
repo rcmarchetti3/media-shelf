@@ -77,10 +77,27 @@ async def propose_step(
         raise ToolError(str(exc)) from exc
 
 
+def _require_live_token(app):
+    """Refuse every HTTP request (initialize, tools/list, GET streams…) without a live token,
+    before the MCP layer sees it. The endpoint sits behind the public tunnel."""
+
+    async def guarded(scope, receive, send):
+        if scope["type"] == "http":
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            if sessions.lookup(bearer(headers)) is None:
+                await send({"type": "http.response.start", "status": 401,
+                            "headers": [(b"content-type", b"application/json")]})
+                await send({"type": "http.response.body", "body": b'{"error":"unauthorized"}'})
+                return
+        await app(scope, receive, send)
+
+    return guarded
+
+
 # Requests come through nginx or the Docker network; the bearer token is the check
-fix_mcp_app = fix_mcp.streamable_http_app(
+fix_mcp_app = _require_live_token(fix_mcp.streamable_http_app(
     streamable_http_path="/mcp",
     json_response=True,
     stateless_http=True,
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
-)
+))

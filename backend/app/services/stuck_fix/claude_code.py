@@ -61,6 +61,12 @@ async def investigate_with_claude_code(context: dict, arrs: dict, post=None) -> 
         if error == "forbidden":
             raise FixFailed("The Claude Code helper refused MediaShelf. Check FIX_RUNNER_SECRET.")
         raise FixFailed(MESSAGES.get(error, "Claude Code couldn't finish. Try again."))
+    if session.calls == 0:
+        # Claude Code answers even when its MCP server is unreachable; don't pass off a guess
+        raise FixFailed(
+            "Claude Code couldn't reach MediaShelf's tools, so it didn't look at anything. "
+            "Check FIX_MCP_URL in the helper's settings."
+        )
     return Investigation(
         explanation=(reply.get("result") or "").strip() or "Claude didn't leave a note.",
         steps=session.steps,

@@ -71,7 +71,8 @@ def run_claude(config: Config, token: str, system: str, prompt: str, timeout: in
                 "headers": {"Authorization": f"Bearer {token}"},
             }}}, f)
         command = [
-            config.claude_bin, "-p", prompt,
+            # The prompt goes on stdin: as an argument, text starting with "-" would be read as an option
+            config.claude_bin, "-p",
             "--system-prompt", system,
             "--tools", "",
             "--strict-mcp-config", "--mcp-config", mcp_path,
@@ -81,12 +82,15 @@ def run_claude(config: Config, token: str, system: str, prompt: str, timeout: in
             "--no-session-persistence",
             "--output-format", "json",
         ]
-        # Use the subscription login, never an API key that happens to be in the environment
-        env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+        # Use the subscription login, never an API key that happens to be in the environment;
+        # keep our own secret out, and the owner's claude.ai connectors (Gmail, Slack…) off
+        hidden = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "FIX_RUNNER_SECRET")
+        env = {k: v for k, v in os.environ.items() if k not in hidden}
+        env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
         try:
             proc = subprocess.run(
                 command, cwd=workdir, env=env, capture_output=True, text=True,
-                timeout=timeout, stdin=subprocess.DEVNULL,
+                timeout=timeout, input=prompt,
             )
         except subprocess.TimeoutExpired:
             return {"ok": False, "error": "timeout"}

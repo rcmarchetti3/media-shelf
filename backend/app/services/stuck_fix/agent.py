@@ -135,6 +135,7 @@ class ToolSession:
     arrs: dict
     steps: list[Step]
     scope: Scope | None
+    calls: int = 0  # tool calls made, refused ones included; 0 means Claude never reached the tools
 
 
 class ToolRefused(Exception):
@@ -142,6 +143,7 @@ class ToolRefused(Exception):
 
 
 async def run_arr_get(session: ToolSession, service: str, path: str, query: str) -> str:
+    session.calls += 1
     arr = session.arrs.get(service)
     if arr is None:
         raise ToolRefused(f"{service} isn't set up in MediaShelf.")
@@ -156,6 +158,7 @@ async def run_arr_get(session: ToolSession, service: str, path: str, query: str)
 async def run_propose_step(
     session: ToolSession, service: str, method: str, path: str, query: str, body_json: str, summary: str
 ) -> str:
+    session.calls += 1
     if len(session.steps) >= MAX_STEPS:
         raise ToolRefused(f"At most {MAX_STEPS} steps; finish with your note.")
     if service not in session.arrs:

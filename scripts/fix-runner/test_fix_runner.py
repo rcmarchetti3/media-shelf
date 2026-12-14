@@ -17,6 +17,7 @@ import fix_runner  # noqa: E402
 FAKE = """#!/bin/sh
 # Fake claude: record argv and env, then act per $FAKE_MODE
 printf '%s\\n' "$@" > "$FAKE_ARGS"
+cat > "$FAKE_STDIN"
 env > "$FAKE_ENV"
 cp "$(printf '%s\\n' "$@" | grep -A1 -- '--mcp-config' | tail -1)" "$FAKE_MCP" 2>/dev/null
 case "$FAKE_MODE" in
@@ -37,8 +38,9 @@ class RunnerTest(unittest.TestCase):
         with open(cls.claude, "w") as f:
             f.write(FAKE)
         os.chmod(cls.claude, stat.S_IRWXU)
-        cls.files = {k: os.path.join(cls.dir, k) for k in ("args", "env", "mcp")}
-        os.environ.update(FAKE_ARGS=cls.files["args"], FAKE_ENV=cls.files["env"], FAKE_MCP=cls.files["mcp"])
+        cls.files = {k: os.path.join(cls.dir, k) for k in ("args", "env", "mcp", "stdin")}
+        os.environ.update(FAKE_ARGS=cls.files["args"], FAKE_ENV=cls.files["env"], FAKE_MCP=cls.files["mcp"],
+                          FAKE_STDIN=cls.files["stdin"], FIX_RUNNER_SECRET="s3cret")
         os.environ["ANTHROPIC_API_KEY"] = "sk-should-not-leak"
         cls.config = fix_runner.Config(
             secret="s3cret", mcp_url="http://127.0.0.1:8084/api/v1/fix-mcp/mcp",
@@ -80,6 +82,18 @@ class RunnerTest(unittest.TestCase):
         mcp = json.load(open(self.files["mcp"]))["mcpServers"]["mediashelf"]
         self.assertEqual(mcp["url"], self.config.mcp_url)
         self.assertEqual(mcp["headers"]["Authorization"], "Bearer " + "t" * 43)
+
+    def test_prompt_goes_on_stdin_not_argv(self):
+        self.post({**self.BODY, "prompt": "--tools=default"})
+        args = open(self.files["args"]).read().split("\n")
+        self.assertNotIn("--tools=default", args)
+        self.assertEqual(open(self.files["stdin"]).read(), "--tools=default")
+
+    def test_secret_and_connectors_kept_from_claude(self):
+        self.post(self.BODY)
+        env = open(self.files["env"]).read()
+        self.assertNotIn("s3cret", env)
+        self.assertIn("ENABLE_CLAUDEAI_MCP_SERVERS=false", env)
 
     def test_api_key_is_not_passed_to_claude(self):
         self.post(self.BODY)

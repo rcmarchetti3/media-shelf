@@ -77,6 +77,16 @@ def test_token_dropped_even_on_failure():
 
 def test_empty_result_gets_a_fallback_note():
     async def post(payload):
+        from app.services.stuck_fix.agent import run_arr_get
+        await run_arr_get(sessions.lookup(payload["token"]), "radarr", "/api/v3/queue", "")
         return {"ok": True, "result": "   "}
 
     assert _run(post).explanation == "Claude didn't leave a note."
+
+
+def test_run_that_never_used_the_tools_is_a_failure():
+    async def post(payload):
+        return {"ok": True, "result": "Looks like the import is blocked; try a manual import."}
+
+    with pytest.raises(FixFailed, match="couldn't reach MediaShelf"):
+        _run(post)
