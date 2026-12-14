@@ -45,7 +45,7 @@ Grouped by `media_type` in this order: show, movie, documentary, book, audiobook
 | Finished | completed, watched, beat | `finished_at` in the year |
 | Dropped | dropped | `finished_at` in the year (label "dropped") |
 | Still going | watching, in_progress, reading, playing | `added_at` in the year **and not on the import day**, or ticked on the review screen (label "still going") |
-| Vinyl | owned (any status) | `added_at` in the year **and not on the import day** → "new to the shelf"; plus play count for the year from `play_logs`. Vinyl appears only in this bucket — its status is ignored, so a record never repeats. |
+| Vinyl | owned (any status) | `added_at` in the year **and not on the import day** → "new to the shelf". No play counts (Rich: not wanted). Vinyl appears only in this bucket — its status is ignored, so a record never repeats. |
 
 Wishlist / want_to_* are never included. Rich confirmed: include all types and all of these statuses.
 
@@ -82,7 +82,7 @@ Review-screen month picks set the 15th at noon in that zone, so they can never s
    Item detail page also shows/edits "Finished on".
 5. **Year endpoint (authed)** `GET /api/v1/year/{year}` — the grouped list for the logged-in user (drives the review screen preview).
 6. **Public endpoint** `GET /api/v1/public/year/{year}` — no auth. Off unless `.env` has `PUBLIC_YEAR_USER=<username>`; otherwise 404.
-   Returns only: `{year, generated_at, groups:[{type, items:[{title, year (release), image_url, status_label, finished_month, rating, is_favorite, plays?}]}], totals}`.
+   Returns only: `{year, generated_at, groups:[{type, items:[{title, year (release), image_url, status_label, finished_month, rating, is_favorite}]}], totals}`.
    CORS not needed (website fetches server-side). Response `Cache-Control: public, max-age=300`.
 
 ## Website changes (rcmarchetti3-website)
