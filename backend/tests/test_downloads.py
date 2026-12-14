@@ -338,8 +338,8 @@ def test_get_and_apply_unknown_job_is_404():
 
 
 def test_apply_conflict_is_409(monkeypatch):
-    async def conflict(job_id, user_id, arrs=None):
+    def conflict(job_id, user_id):
         raise stuck_jobs.JobConflict("This fix is applied.")
 
-    monkeypatch.setattr(stuck_jobs, "apply", conflict)
+    monkeypatch.setattr(stuck_jobs, "start_apply", conflict)
     _expect(409, lambda: asyncio.run(apply_stuck_fix("j", current_user=Admin())))

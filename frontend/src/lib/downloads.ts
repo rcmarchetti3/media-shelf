@@ -60,7 +60,8 @@ export type FixStatus = "running" | "ready" | "failed" | "applying" | "applied";
 export type FixJob = {
   status: FixStatus;
   explanation: string | null;
-  steps: string[];
+  /** What will happen (written by MediaShelf) and Claude's own note for each step. */
+  steps: { description: string; note: string }[];
   results: { summary: string; ok: boolean; detail: string | null }[];
   message: string | null;
   usd: number | null;

@@ -14,7 +14,8 @@ from urllib.parse import parse_qsl
 from app.config import settings
 from app.services.external.arr import ArrError
 from app.services.external.claude import PRICES, claude_client
-from app.services.stuck_fix.policy import StepRejected, normalize_get, validate_step
+from app.services.stuck_fix.guard import Scope, scope_from_context, vet
+from app.services.stuck_fix.policy import StepRejected, normalize_get, redact
 
 MAX_TURNS = 15
 MAX_STEPS = 10
@@ -27,7 +28,9 @@ Work like this:
 1. Look into the problem with arr_get (read-only). Useful reads: /api/v3/queue (the stuck
    entry, its statusMessages and outputPath), /api/v3/manualimport?downloadId=... (the files
    in the download, the match Sonarr/Radarr suggests, and any rejections), /api/v3/history,
-   /api/v3/series/{id} or /api/v3/movie/{id}, /api/v3/release?movieId=... or ?episodeId=...
+   /api/v3/series/{id} or /api/v3/movie/{id}, /api/v3/episode/{id},
+   /api/v3/release?movieId=... or ?episodeId=... (this runs a live indexer search; use sparingly).
+   Settings, notifications and other configuration can't be read.
 2. Propose the smallest fix with propose_step. Nothing runs until the owner clicks Apply,
    and steps run in the order you propose them.
    - Allowed: POST /api/v3/command with name ManualImport, DownloadedEpisodesScan,
@@ -37,6 +40,12 @@ Work like this:
      to grab a specific release.
    - For ManualImport build each file from the manualimport read (path, seriesId + episodeIds
      or movieId, quality, languages, releaseGroup, downloadId) and use importMode "auto".
+   - Every change must be about this item only: its own queue entries, files inside its own
+     download folder (outputPath), and its own series/movie/episodes.
+   - Importing over an episode or movie that already has a file is refused (it would delete
+     the existing file). If that's the only fix, propose nothing and explain.
+   - Removing a download from the queue also deletes it from SABnzbd unless
+     removeFromClient=false.
    - Never allowed, so don't try: deleting or editing series, movies or library files, or
      changing settings. If that's what it needs, propose nothing and say what the owner should do.
 3. Finish with a short plain-English note for the owner (2-4 sentences, no jargon, no
@@ -93,7 +102,8 @@ class Step:
     path: str
     query: dict
     body: dict | None
-    summary: str
+    summary: str  # Claude's own words
+    description: str = ""  # what will actually happen, written by MediaShelf from the checked step
 
 
 @dataclass
@@ -118,7 +128,7 @@ def _error(tool_use_id: str, message: str) -> dict:
     return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message, "is_error": True}
 
 
-async def _run_tool(block, arrs: dict, steps: list[Step]) -> dict:
+async def _run_tool(block, arrs: dict, steps: list[Step], scope: Scope | None) -> dict:
     args = block.input or {}
     service = args.get("service")
     if block.name == "arr_get":
@@ -130,27 +140,35 @@ async def _run_tool(block, arrs: dict, steps: list[Step]) -> dict:
             data = await arr.get_json(path, _query(args.get("query", "")))
         except (StepRejected, ArrError) as exc:
             return _error(block.id, str(exc))
-        return {"type": "tool_result", "tool_use_id": block.id, "content": _clip(data)}
+        return {"type": "tool_result", "tool_use_id": block.id, "content": _clip(redact(data))}
 
     if block.name == "propose_step":
         if len(steps) >= MAX_STEPS:
             return _error(block.id, f"At most {MAX_STEPS} steps; finish with your note.")
         if service not in arrs:
             return _error(block.id, f"{service} isn't set up in MediaShelf.")
+        if scope is None:
+            return _error(block.id, "This download couldn't be found in the queue, so no changes can be proposed.")
         try:
             raw_body = args.get("body_json") or ""
             body = json.loads(raw_body) if raw_body.strip() else None
             if body is not None and not isinstance(body, dict):
                 raise StepRejected("body_json must be a JSON object.")
-            query = _query(args.get("query", ""))
-            validate_step(service, args.get("method", ""), args.get("path", ""), query, body)
+            checked = await vet(
+                service, args.get("method", ""), args.get("path", ""), _query(args.get("query", "")),
+                body, scope, arrs[service],
+            )
         except json.JSONDecodeError:
             return _error(block.id, "body_json is not valid JSON.")
         except StepRejected as exc:
             return _error(block.id, str(exc))
         summary = (args.get("summary") or "").strip()[:300] or "Unnamed step"
-        steps.append(Step(service, args["method"].upper(), normalize_get(args["path"]), query, body, summary))
-        return {"type": "tool_result", "tool_use_id": block.id, "content": f"Recorded as step {len(steps)}. It runs only if the owner clicks Apply."}
+        steps.append(Step(service, checked.method, checked.path, checked.query, checked.body, summary, checked.description))
+        return {
+            "type": "tool_result",
+            "tool_use_id": block.id,
+            "content": f"Recorded as step {len(steps)}: {checked.description} It runs only if the owner clicks Apply.",
+        }
 
     return _error(block.id, f"Unknown tool {block.name}.")
 
@@ -158,6 +176,10 @@ async def _run_tool(block, arrs: dict, steps: list[Step]) -> dict:
 async def investigate(context: dict, arrs: dict, client=None) -> Investigation:
     """Run the loop. `arrs` maps 'sonarr'/'radarr' to configured ArrClients."""
     client = client or claude_client._get()
+    try:
+        scope = scope_from_context(context)
+    except StepRejected:
+        scope = None
     started = time.monotonic()
     tokens_in = tokens_out = 0
     steps: list[Step] = []
@@ -204,7 +226,7 @@ async def investigate(context: dict, arrs: dict, client=None) -> Investigation:
 
         # Keep the whole assistant turn (thinking blocks included) and answer every call at once
         messages.append({"role": "assistant", "content": response.content})
-        results = [await _run_tool(b, arrs, steps) for b in tool_uses]
+        results = [await _run_tool(b, arrs, steps, scope) for b in tool_uses]
         messages.append({"role": "user", "content": results})
 
     raise FixFailed("Claude couldn't settle on a fix. Check it in Sonarr or Radarr.")

@@ -186,7 +186,7 @@ async def get_stuck_fix(job_id: str, current_user: User = Depends(require_admin)
 @router.post("/fix/{job_id}/apply")
 async def apply_stuck_fix(job_id: str, current_user: User = Depends(require_admin)) -> dict:
     try:
-        return await stuck_jobs.apply(job_id, current_user.id)
+        return stuck_jobs.start_apply(job_id, current_user.id)
     except stuck_jobs.JobNotFound:
         raise HTTPException(status_code=404, detail="That fix has expired. Start it again.")
     except stuck_jobs.JobConflict as exc:

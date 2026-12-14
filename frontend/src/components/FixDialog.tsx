@@ -19,7 +19,7 @@ type FixDialogProps = {
   title: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after a fix was applied, so the status label can refresh. */
+  /** Called when the dialog closes after a fix ran, so the status label can refresh. */
   onApplied: () => void;
 };
 
@@ -72,22 +72,33 @@ export function FixDialog({ itemId, title, open, onOpenChange, onApplied }: FixD
   }, [open, jobId, busy]);
 
   const handleApply = async () => {
-    if (!jobId || !job) return;
+    if (!jobId || !job || job.status !== "ready") return;
     setJob({ ...job, status: "applying" });
     try {
-      const result = await applyFix(jobId);
-      setJob(result);
-      onApplied();
+      // Runs in the background on the server; polling picks up each step's result
+      setJob(await applyFix(jobId));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't apply the fix.");
+      // The request may have failed in transit while the server still ran it: re-read the job
+      getFix(jobId)
+        .then(setJob)
+        .catch(() => setError(err instanceof ApiError ? err.message : "Couldn't apply the fix."));
     }
   };
 
+  const settled = job?.status === "applied" || (job?.status === "failed" && job.results.length > 0);
+
+  // Re-check the item's status only once the owner closes the dialog, so the
+  // results stay on screen (a status change would otherwise unmount it)
+  const handleOpenChange = (next: boolean) => {
+    if (!next && settled) onApplied();
+    onOpenChange(next);
+  };
+
   const canApply = job?.status === "ready" && job.steps.length > 0;
-  const finished = job?.status === "applied" || (job?.status === "failed" && job.results.length > 0);
+  const finished = settled;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Fix “{title}”</DialogTitle>
@@ -112,9 +123,14 @@ export function FixDialog({ itemId, title, open, onOpenChange, onApplied }: FixD
               {job.steps.length > 0 && !finished && (
                 <div className="space-y-2">
                   <p className="font-medium">If you apply this, MediaShelf will:</p>
-                  <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                  <ol className="list-decimal space-y-2 pl-5">
                     {job.steps.map((step, i) => (
-                      <li key={i}>{step}</li>
+                      <li key={i}>
+                        {step.description}
+                        {step.note && (
+                          <span className="block text-xs text-muted-foreground">Claude: {step.note}</span>
+                        )}
+                      </li>
                     ))}
                   </ol>
                 </div>
@@ -160,7 +176,7 @@ export function FixDialog({ itemId, title, open, onOpenChange, onApplied }: FixD
               Try again
             </Button>
           )}
-          <Button variant={canApply ? "outline" : "default"} onClick={() => onOpenChange(false)}>
+          <Button variant={canApply ? "outline" : "default"} onClick={() => handleOpenChange(false)}>
             {canApply ? "Cancel" : "Close"}
           </Button>
           {canApply && <Button onClick={handleApply}>Apply</Button>}

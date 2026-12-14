@@ -20,15 +20,25 @@ def _item(media_type="movie"):
 class FakeArr:
     kind = "radarr"
 
-    def __init__(self, fail_on=None):
+    def __init__(self, fail_on=None, command_status=None, queue_gone=False):
         self.sends, self.fail_on = [], fail_on
+        self.command_status = command_status or {"status": "completed", "result": "successful"}
+        self.queue_gone = queue_gone
 
     async def get_json(self, path, query=None):
-        return {"records": [
-            {"id": 4, "movie": {"tmdbId": 769}, "title": "Goodfellas.mkv", "trackedDownloadState": "importBlocked",
-             "statusMessages": [{"messages": ["Manual Import required."]}], "downloadId": "abc", "size": 1, "sizeleft": 0},
-            {"id": 5, "movie": {"tmdbId": 1}, "title": "Other"},
-        ]}
+        if path == "/api/v3/queue":
+            records = [] if self.queue_gone else [
+                {"id": 4, "movie": {"tmdbId": 769}, "movieId": 9, "title": "Goodfellas.mkv",
+                 "trackedDownloadState": "importBlocked", "outputPath": "/downloads/complete/Goodfellas/",
+                 "statusMessages": [{"messages": ["Manual Import required."]}], "downloadId": "abc", "size": 1, "sizeleft": 0},
+                {"id": 5, "movie": {"tmdbId": 1}, "movieId": 2, "title": "Other"},
+            ]
+            return {"records": records}
+        if path == "/api/v3/movie/9":
+            return {"id": 9, "hasFile": False}
+        if path.startswith("/api/v3/command/"):
+            return self.command_status
+        raise AssertionError(path)
 
     async def send(self, method, path, query, body):
         self.sends.append((method, path, query, body))
@@ -38,7 +48,8 @@ class FakeArr:
 
 
 def _steps(n):
-    return [Step("radarr", "POST", "/api/v3/command", {}, {"name": "RefreshMovie"}, f"Step {i + 1}") for i in range(n)]
+    return [Step("radarr", "POST", "/api/v3/command", {}, {"name": "RefreshMovie", "movieIds": [9]},
+                 f"Claude's step {i + 1}", "Radarr: refresh GoodFellas's details.") for i in range(n)]
 
 
 async def _run(item, arr, investigation=None, error=None):
@@ -56,7 +67,9 @@ async def _run(item, arr, investigation=None, error=None):
 
 
 @pytest.fixture(autouse=True)
-def clean():
+def clean(monkeypatch):
+    monkeypatch.setattr(jobs, "COMMAND_POLL_SECONDS", 0.01)
+    monkeypatch.setattr(jobs, "COMMAND_WAIT_SECONDS", 0.05)
     jobs._jobs.clear()
     yield
     jobs._jobs.clear()
@@ -79,7 +92,10 @@ def test_job_ready_shows_summaries_not_raw_steps():
     view = asyncio.run(go())
     assert view["status"] == "ready"
     assert view["explanation"] == "Needs import."
-    assert view["steps"] == ["Step 1", "Step 2"]
+    assert view["steps"] == [
+        {"description": "Radarr: refresh GoodFellas's details.", "note": "Claude's step 1"},
+        {"description": "Radarr: refresh GoodFellas's details.", "note": "Claude's step 2"},
+    ]
 
 
 def test_failed_investigation_has_message():
@@ -105,7 +121,7 @@ def test_apply_runs_steps_in_order():
         job_id, _ = await _run(_item(), arr, Investigation("x", _steps(2), {}))
         return await jobs.apply(job_id, USER, arrs={"radarr": arr})
     view = asyncio.run(go())
-    assert [s[3] for s in arr.sends] == [{"name": "RefreshMovie"}] * 2
+    assert [s[3] for s in arr.sends] == [{"name": "RefreshMovie", "movieIds": [9]}] * 2
     assert view["status"] == "applied"
     assert [r["ok"] for r in view["results"]] == [True, True]
 
@@ -183,3 +199,57 @@ def test_apply_while_running_is_a_conflict():
         gate.set()
         await asyncio.gather(*list(jobs._tasks))
     asyncio.run(go())
+
+
+def test_apply_reports_a_command_that_failed_after_queuing():
+    arr = FakeArr(command_status={"status": "failed", "result": "unsuccessful", "message": "No files found"})
+
+    async def go():
+        job_id, _ = await _run(_item(), arr, Investigation("x", _steps(2), {}))
+        return await jobs.apply(job_id, USER, arrs={"radarr": arr})
+    view = asyncio.run(go())
+    assert view["status"] == "failed"
+    assert view["results"][0]["ok"] is False and "No files found" in view["results"][0]["detail"]
+    assert len(arr.sends) == 1
+
+
+def test_apply_says_when_a_command_is_still_running():
+    arr = FakeArr(command_status={"status": "started"})
+
+    async def go():
+        job_id, _ = await _run(_item(), arr, Investigation("x", _steps(1), {}))
+        return await jobs.apply(job_id, USER, arrs={"radarr": arr})
+    view = asyncio.run(go())
+    assert view["results"][0]["ok"] is True and "still running" in view["results"][0]["detail"].lower()
+
+
+def test_apply_rechecks_and_refuses_when_things_changed():
+    arr = FakeArr()
+
+    async def go():
+        job_id, _ = await _run(_item(), arr, Investigation("x", _steps(1), {}))
+        arr.queue_gone = True
+        return await jobs.apply(job_id, USER, arrs={"radarr": arr})
+    view = asyncio.run(go())
+    assert arr.sends == [] and view["status"] == "failed" and "changed" in view["message"]
+
+
+def test_start_apply_runs_in_background_and_finishes():
+    arr = FakeArr()
+
+    async def go(monkeypatch_arrs):
+        job_id, _ = await _run(_item(), arr, Investigation("x", _steps(1), {}))
+        first = jobs.start_apply(job_id, USER)
+        assert first["status"] == "applying"
+        with pytest.raises(jobs.JobConflict):
+            jobs.start_apply(job_id, USER)
+        await asyncio.gather(*list(jobs._tasks))
+        return jobs.get_job(job_id, USER)
+
+    jobs_configured = jobs.configured_arrs
+    jobs.configured_arrs = lambda: {"radarr": arr}
+    try:
+        view = asyncio.run(go(None))
+    finally:
+        jobs.configured_arrs = jobs_configured
+    assert view["status"] == "applied" and len(arr.sends) == 1

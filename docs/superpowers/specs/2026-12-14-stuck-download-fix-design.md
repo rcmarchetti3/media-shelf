@@ -57,7 +57,7 @@ he (or his wife, same admin account) clicks **Apply**.
   Design-system dialog; no emoji.
 - **Access:** admin only, same as downloads. Feature hidden unless Seerr/arr config
   and `ANTHROPIC_API_KEY` are set.
-- **Cost:** about a cent per investigation; logged with token counts.
+- **Cost:** usually a few cents per investigation; a long one (15 turns of large reads) can reach roughly $0.50–$2. Logged with token counts and shown in the dialog.
 
 ## Left to the builder
 Exact prompt, size caps, endpoint shapes, test coverage, dialog layout.

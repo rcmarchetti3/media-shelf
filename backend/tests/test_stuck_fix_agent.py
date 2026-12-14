@@ -39,6 +39,8 @@ class FakeArr:
         self.data, self.error, self.gets, self.sends = data, error, [], []
 
     async def get_json(self, path, query=None):
+        if path == "/api/v3/movie/9":  # the guard's "does it already have a file?" check
+            return {"id": 9, "hasFile": False}
         self.gets.append((path, query))
         if self.error:
             raise self.error
@@ -49,7 +51,9 @@ class FakeArr:
         raise AssertionError("investigation must not write")
 
 
-CONTEXT = {"title": "GoodFellas", "media_type": "movie", "service": "radarr", "queue": [{"id": 4}]}
+OUT = "/downloads/complete/Goodfellas.1990/"
+CONTEXT = {"title": "GoodFellas", "media_type": "movie", "service": "radarr",
+           "queue": [{"id": 4, "title": "Goodfellas.1990", "movieId": 9, "outputPath": OUT}]}
 
 
 def _last_tool_results(claude):
@@ -62,7 +66,7 @@ def test_reads_then_proposes_then_explains():
         reply(tool("arr_get", {"service": "radarr", "path": "/api/v3/manualimport", "query": "downloadId=abc"})),
         reply(tool("propose_step", {
             "service": "radarr", "method": "POST", "path": "/api/v3/command", "query": "",
-            "body_json": '{"name": "ManualImport", "importMode": "auto", "files": []}',
+            "body_json": '{"name": "ManualImport", "importMode": "auto", "files": [{"path": "/downloads/complete/Goodfellas.1990/g.mkv", "movieId": 9}]}',
             "summary": "Import the downloaded file as GoodFellas (1990)",
         }, id_="t2")),
         reply(text("Radarr needs a manual import. The file matches GoodFellas."), stop="end_turn"),
@@ -76,6 +80,7 @@ def test_reads_then_proposes_then_explains():
     assert (step.service, step.method, step.path) == ("radarr", "POST", "/api/v3/command")
     assert step.body["name"] == "ManualImport"
     assert step.summary == "Import the downloaded file as GoodFellas (1990)"
+    assert "g.mkv" in step.description and step.description.startswith("Radarr:")
     assert result.stats["prompt_tokens"] == 300
 
 
@@ -147,7 +152,7 @@ def test_refusal():
 def test_step_limit():
     propose = {
         "service": "radarr", "method": "POST", "path": "/api/v3/command", "query": "",
-        "body_json": '{"name": "RefreshMovie"}', "summary": "Refresh",
+        "body_json": '{"name": "RefreshMovie", "movieIds": [9]}', "summary": "Refresh",
     }
     claude = FakeClaude([reply(*[tool("propose_step", propose, id_=f"p{i}") for i in range(11)]),
                          reply(text("ok"), stop="end_turn")])
@@ -185,3 +190,46 @@ def test_array_body_with_delete_files_is_rejected():
     ])
     result = asyncio.run(investigate(CONTEXT, {"radarr": FakeArr()}, client=claude))
     assert result.steps == []
+
+
+def test_reads_are_redacted_before_claude_sees_them():
+    arr = FakeArr(data={"title": "x", "apiKey": "SECRET123"})
+    claude = FakeClaude([
+        reply(tool("arr_get", {"service": "radarr", "path": "/api/v3/queue", "query": ""})),
+        reply(text("ok"), stop="end_turn"),
+    ])
+    asyncio.run(investigate(CONTEXT, {"radarr": arr}, client=claude))
+    assert "SECRET123" not in _last_tool_results(claude)[0]["content"]
+
+
+def test_secret_paths_are_refused():
+    arr = FakeArr(data={})
+    claude = FakeClaude([
+        reply(tool("arr_get", {"service": "radarr", "path": "/api/v3/config/host", "query": ""})),
+        reply(text("ok"), stop="end_turn"),
+    ])
+    asyncio.run(investigate(CONTEXT, {"radarr": arr}, client=claude))
+    assert arr.gets == [] and _last_tool_results(claude)[0]["is_error"] is True
+
+
+def test_step_for_another_movie_is_refused():
+    claude = FakeClaude([
+        reply(tool("propose_step", {
+            "service": "radarr", "method": "POST", "path": "/api/v3/command", "query": "",
+            "body_json": '{"name": "MoviesSearch", "movieIds": [10]}', "summary": "Search",
+        })),
+        reply(text("ok"), stop="end_turn"),
+    ])
+    result = asyncio.run(investigate(CONTEXT, {"radarr": FakeArr()}, client=claude))
+    assert result.steps == [] and _last_tool_results(claude)[0]["is_error"] is True
+
+
+def test_duplicate_name_key_is_refused():
+    claude = FakeClaude([
+        reply(tool("propose_step", {
+            "service": "radarr", "method": "POST", "path": "/api/v3/command", "query": "",
+            "body_json": '{"name": "RefreshMovie", "Name": "ResetApiKey", "movieIds": [9]}', "summary": "x",
+        })),
+        reply(text("ok"), stop="end_turn"),
+    ])
+    assert asyncio.run(investigate(CONTEXT, {"radarr": FakeArr()}, client=claude)).steps == []
