@@ -12,6 +12,7 @@ from app.api.v1.downloads.router import (
 )
 from app.dependencies import require_admin
 from app.models import CollectionItem
+from app.services.external.arr import ArrError, Progress
 from app.services.external.seerr import SeerrError
 
 USER = uuid.uuid4()
@@ -79,15 +80,29 @@ def _item(media_type="movie", status="want_to_watch", external_id="603", user_id
     )
 
 
-def _status(items, seerr):
+class FakeArr:
+    def __init__(self, progress=None, configured=True, error=None):
+        self.is_configured, self.progress, self.error, self.calls = configured, progress or {}, error, 0
+
+    async def queue_progress(self):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.progress
+
+
+def _status(items, seerr, sonarr=None, radarr=None):
     data = StatusRequest(item_ids=[i.id for i in items])
-    return asyncio.run(download_status(data, db=StubDB(items), current_user=Admin(), seerr=seerr))
+    return asyncio.run(download_status(
+        data, db=StubDB(items), current_user=Admin(), seerr=seerr,
+        sonarr=sonarr or FakeArr(configured=False), radarr=radarr or FakeArr(configured=False),
+    ))
 
 
 def test_status_disabled_when_unconfigured():
     seerr = FakeSeerr(configured=False)
     result = _status([_item()], seerr)
-    assert result == {"enabled": False, "states": {}}
+    assert result == {"enabled": False, "states": {}, "progress": {}}
     assert seerr.lookups == []
 
 
@@ -179,3 +194,59 @@ def test_member_forbidden():
     with pytest.raises(HTTPException) as exc:
         asyncio.run(require_admin(User(role="member")))
     assert exc.value.status_code == 403
+
+
+def test_queue_entry_makes_requested_downloading():
+    movie, show = _item("movie", external_id="474764"), _item("show", external_id="116799")
+    seerr = FakeSeerr(states={"474764": "requested", "116799": "requested"})
+    radarr = FakeArr({"474764": Progress(percent=42, stuck=False, timeleft="06:00:00")})
+    sonarr = FakeArr({"116799": Progress(percent=10, stuck=False, timeleft=None)})
+    result = _status([movie, show], seerr, sonarr=sonarr, radarr=radarr)
+    assert result["states"] == {str(movie.id): "downloading", str(show.id): "downloading"}
+    assert result["progress"] == {
+        str(movie.id): {"percent": 42, "timeleft": "06:00:00"},
+        str(show.id): {"percent": 10, "timeleft": None},
+    }
+    assert radarr.calls == 1 and sonarr.calls == 1
+
+
+def test_queue_entry_wins_over_partial_available():
+    show = _item("show", external_id="1")
+    sonarr = FakeArr({"1": Progress(percent=5, stuck=False, timeleft=None)})
+    assert _status([show], FakeSeerr(states={"1": "available"}), sonarr=sonarr)["states"] == {
+        str(show.id): "downloading"
+    }
+
+
+def test_stuck_queue_entry():
+    movie = _item("movie", external_id="10588")
+    radarr = FakeArr({"10588": Progress(percent=100, stuck=True, timeleft=None)})
+    result = _status([movie], FakeSeerr(states={"10588": "requested"}), radarr=radarr)
+    assert result["states"] == {str(movie.id): "stuck"}
+
+
+def test_movie_queue_does_not_match_show_with_same_tmdb_id():
+    show = _item("show", external_id="603")
+    radarr = FakeArr({"603": Progress(percent=50, stuck=False, timeleft=None)})
+    result = _status([show], FakeSeerr(states={"603": "requested"}), radarr=radarr)
+    assert result["states"] == {str(show.id): "requested"}
+    assert result["progress"] == {}
+
+
+def test_arr_failure_keeps_seerr_states():
+    movie = _item("movie", external_id="603")
+    result = _status([movie], FakeSeerr(states={"603": "requested"}), radarr=FakeArr(error=ArrError("down")))
+    assert result["states"] == {str(movie.id): "requested"}
+    assert result["progress"] == {}
+
+
+def test_arr_unconfigured_is_not_called():
+    radarr = FakeArr(configured=False)
+    _status([_item()], FakeSeerr(), radarr=radarr)
+    assert radarr.calls == 0
+
+
+def test_arr_not_called_when_nothing_eligible():
+    radarr = FakeArr()
+    _status([_item("vinyl")], FakeSeerr(), radarr=radarr)
+    assert radarr.calls == 0
