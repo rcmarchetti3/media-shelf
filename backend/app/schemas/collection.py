@@ -15,6 +15,7 @@ class CollectionItemCreate(BaseModel):
     notes: str | None = None
     tags: list[str] = Field(default_factory=list)
     is_favorite: bool = False
+    finished_at: datetime | None = None
 
 
 class CollectionItemUpdate(BaseModel):
@@ -25,6 +26,7 @@ class CollectionItemUpdate(BaseModel):
     notes: str | None = None
     tags: list[str] | None = None
     is_favorite: bool | None = None
+    finished_at: datetime | None = None
 
 
 class CollectionItemResponse(BaseModel):
@@ -42,6 +44,7 @@ class CollectionItemResponse(BaseModel):
     is_favorite: bool
     added_at: datetime
     updated_at: datetime
+    finished_at: datetime | None = None
     added_by_name: str | None = None
     # Vinyl only; filled in by the item detail endpoint
     last_played_at: datetime | None = None

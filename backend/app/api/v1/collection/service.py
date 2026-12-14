@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,7 @@ from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
 from app.services.plays import owned_clause
 from app.services.tmdb_genres import fetch_genres, needs_genres
+from app.services.year import apply_finish_transition
 
 
 async def create_item(
@@ -43,6 +45,10 @@ async def create_item(
         notes=data.notes,
         tags=data.tags,
         is_favorite=data.is_favorite,
+        finished_at=data.finished_at,
+    )
+    apply_finish_transition(
+        item, None, explicit=data.finished_at is not None, now=datetime.now(UTC)
     )
     db.add(item)
     await db.commit()
@@ -136,10 +142,14 @@ async def update_item(
     if not item:
         return None
 
+    old_status = item.status
     update_data = data.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         attr = "metadata_" if key == "metadata" else key
         setattr(item, attr, value)
+    apply_finish_transition(
+        item, old_status, explicit="finished_at" in update_data, now=datetime.now(UTC)
+    )
 
     await db.commit()
     await db.refresh(item)

@@ -102,3 +102,18 @@ def build_year(items: list[CollectionItem], year: int, tz: str) -> dict:
         "groups": groups,
         "totals": {g["type"]: len(g["items"]) for g in groups},
     }
+
+
+def apply_finish_transition(
+    item: CollectionItem, old_status: str | None, explicit: bool, now: datetime
+) -> None:
+    """Keep finished_at in step with status. A date the caller set explicitly always wins."""
+    if explicit:
+        return
+    new = item.status
+    if new in TERMINAL:
+        if old_status not in TERMINAL:
+            item.finished_at = now
+    elif new not in IN_PROGRESS:
+        # Back to wishlist/owned/none: no longer finished. In-progress keeps any review-screen marker.
+        item.finished_at = None

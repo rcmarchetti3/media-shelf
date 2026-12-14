@@ -84,3 +84,46 @@ def test_build_year_public_fields_only():
     assert shows[1]["status_label"] == "still going"
     assert shows[1]["finished_month"] is None
     assert out["groups"][1]["items"][0]["release_year"] == 1965
+
+
+# --- auto-set finished_at on status change ---
+from app.services.year import apply_finish_transition  # noqa: E402
+
+NOW = datetime(2026, 12, 14, 18, tzinfo=UTC)
+EARLIER = datetime(2026, 6, 1, 16, tzinfo=UTC)
+
+
+def test_marking_watched_sets_finished_at():
+    item = _item("movie", "watched")
+    apply_finish_transition(item, "want_to_watch", explicit=False, now=NOW)
+    assert item.finished_at == NOW
+
+
+def test_resaving_finished_keeps_date():
+    item = _item("movie", "watched", finished=EARLIER)
+    apply_finish_transition(item, "watched", explicit=False, now=NOW)
+    assert item.finished_at == EARLIER
+
+
+def test_explicit_date_wins():
+    item = _item("movie", "watched", finished=EARLIER)
+    apply_finish_transition(item, "want_to_watch", explicit=True, now=NOW)
+    assert item.finished_at == EARLIER
+
+
+def test_back_to_wishlist_clears():
+    item = _item("movie", "want_to_watch", finished=EARLIER)
+    apply_finish_transition(item, "watched", explicit=False, now=NOW)
+    assert item.finished_at is None
+
+
+def test_watched_to_dropped_keeps_date():
+    item = _item("show", "dropped", finished=EARLIER)
+    apply_finish_transition(item, "completed", explicit=False, now=NOW)
+    assert item.finished_at == EARLIER
+
+
+def test_in_progress_keeps_review_marker():
+    item = _item("show", "watching", finished=EARLIER)
+    apply_finish_transition(item, "watching", explicit=False, now=NOW)
+    assert item.finished_at == EARLIER
