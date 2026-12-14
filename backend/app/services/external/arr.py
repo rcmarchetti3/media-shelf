@@ -5,6 +5,7 @@ items. A season pack is one download job listed once per episode, so jobs are
 counted once by `downloadId`.
 """
 
+import json
 from dataclasses import dataclass
 from typing import Literal
 
@@ -110,3 +111,38 @@ class ArrClient:
         except (ValueError, TypeError, AttributeError) as exc:
             # e.g. a login page or SPA fallback returned instead of the API
             raise ArrError(f"{self.kind} queue was not understood: {exc}") from exc
+
+    # --- Generic access for the stuck-download fixer (paths are vetted by stuck_fix.policy) ---
+
+    async def _request(self, method: str, path: str, query: dict | None, body) -> httpx.Response:
+        headers = {"X-Api-Key": self.api_key}
+        content = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            content = json.dumps(body)
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+                return await client.request(
+                    method, f"{self.url}{path}", params=query or None, headers=headers, content=content
+                )
+        except httpx.HTTPError as exc:
+            raise ArrError(str(exc)) from exc
+
+    async def get_json(self, path: str, query: dict | None = None):
+        response = await self._request("GET", path, query, None)
+        if response.status_code != 200:
+            raise ArrError(f"{self.kind} returned {response.status_code}: {response.text[:300]}")
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise ArrError(f"{self.kind} reply was not JSON") from exc
+
+    async def send(self, method: str, path: str, query: dict | None, body) -> tuple[int, object]:
+        response = await self._request(method, path, query, body)
+        if response.status_code >= 400:
+            raise ArrError(f"{self.kind} refused ({response.status_code}): {response.text[:300]}")
+        try:
+            payload = response.json() if response.content else None
+        except ValueError:
+            payload = None
+        return response.status_code, payload

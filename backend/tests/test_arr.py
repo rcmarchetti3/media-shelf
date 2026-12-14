@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -143,3 +144,38 @@ def test_bad_field_types_raise_arr_error():
         200, json={"records": [{"movie": {"tmdbId": 1}, "downloadId": "x", "size": "big", "sizeleft": 1}]}))
     with pytest.raises(ArrError):
         asyncio.run(client.queue_progress())
+
+
+def test_get_json_passes_query_and_key():
+    client, seen = _client(lambda r: httpx.Response(200, json={"ok": 1}))
+    assert asyncio.run(client.get_json("/api/v3/manualimport", {"downloadId": "abc"})) == {"ok": 1}
+    assert seen[0].method == "GET"
+    assert seen[0].url.path == "/api/v3/manualimport"
+    assert seen[0].url.params["downloadId"] == "abc"
+    assert seen[0].headers["X-Api-Key"] == "k"
+
+
+def test_get_json_error_raises():
+    client, _ = _client(lambda r: httpx.Response(404, text="nope"))
+    with pytest.raises(ArrError):
+        asyncio.run(client.get_json("/api/v3/x", {}))
+
+
+def test_send_posts_json_body():
+    client, seen = _client(lambda r: httpx.Response(201, json={"id": 7}))
+    status, payload = asyncio.run(client.send("POST", "/api/v3/command", {}, {"name": "RefreshMovie"}))
+    assert (status, payload) == (201, {"id": 7})
+    assert json.loads(seen[0].content) == {"name": "RefreshMovie"}
+
+
+def test_send_delete_with_query_and_empty_reply():
+    client, seen = _client(lambda r: httpx.Response(200, text=""))
+    status, payload = asyncio.run(client.send("DELETE", "/api/v3/queue/5", {"blocklist": "true"}, None))
+    assert status == 200 and payload is None
+    assert seen[0].method == "DELETE" and seen[0].url.params["blocklist"] == "true"
+
+
+def test_send_error_raises_with_detail():
+    client, _ = _client(lambda r: httpx.Response(400, json=[{"errorMessage": "bad file"}]))
+    with pytest.raises(ArrError, match="bad file"):
+        asyncio.run(client.send("POST", "/api/v3/command", {}, {"name": "ManualImport"}))
