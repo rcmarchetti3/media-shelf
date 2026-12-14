@@ -145,6 +145,7 @@ export function ItemDetailPage() {
     notes: "",
     tags: "",
     is_favorite: false,
+    finished_on: "",
   });
   const [seasonFields, setSeasonFields] = useState({
     current_season: "",
@@ -201,6 +202,7 @@ export function ItemDetailPage() {
       notes: data.notes ?? "",
       tags: data.tags?.join(", ") ?? "",
       is_favorite: data.is_favorite ?? false,
+      finished_on: data.finished_at ? data.finished_at.slice(0, 10) : "",
     });
     const meta = data.metadata ?? {};
     // Take whichever is higher: what's saved, or TMDB's count (new seasons air)
@@ -306,6 +308,10 @@ export function ItemDetailPage() {
             : [],
           is_favorite: editFields.is_favorite,
           metadata: mergedMeta,
+          // Only when edited: otherwise the server dates it from the status change
+          ...(editFields.finished_on !== (item?.finished_at?.slice(0, 10) ?? "")
+            ? { finished_at: editFields.finished_on ? `${editFields.finished_on}T16:00:00Z` : null }
+            : {}),
         }),
       });
       syncFromItem(updated);
@@ -690,6 +696,17 @@ export function ItemDetailPage() {
                     <SelectItem value="5">★★★★★</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="finished-on">Finished on</Label>
+                <Input
+                  id="finished-on"
+                  type="date"
+                  value={editFields.finished_on}
+                  onChange={(e) =>
+                    setEditFields((prev) => ({ ...prev, finished_on: e.target.value }))
+                  }
+                />
               </div>
               <div className="space-y-2">
                 <Label>Tags</Label>

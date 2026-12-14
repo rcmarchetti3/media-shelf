@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
@@ -94,6 +95,10 @@ export function SettingsPage() {
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">
           Manage your account and preferences.
+        </p>
+        <p className="mt-2 text-sm">
+          <Link to="/year-review" className="text-primary hover:underline">Year in review</Link>
+          {" "}— check what's in this year's list for your website.
         </p>
       </div>
 

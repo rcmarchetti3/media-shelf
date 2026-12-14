@@ -12,6 +12,7 @@ import { ItemDetailPage } from "@/pages/ItemDetailPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { TurntablePage } from "@/pages/TurntablePage";
 import { RecommendationsPage } from "@/pages/RecommendationsPage";
+import { YearReviewPage } from "@/pages/YearReviewPage";
 
 function ProtectedRoute() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -64,6 +65,7 @@ function App() {
               <Route path="/recommendations" element={<RecommendationsPage />} />
               <Route path="/collection/:id" element={<ItemDetailPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/year-review" element={<YearReviewPage />} />
             </Route>
           </Route>
 

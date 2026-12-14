@@ -46,6 +46,7 @@ export interface CollectionItem {
   is_favorite: boolean;
   added_at: string;
   updated_at: string;
+  finished_at?: string | null;
   added_by_name: string | null;
   /** Vinyl only, on the detail endpoint */
   last_played_at?: string | null;
