@@ -14,7 +14,9 @@ from app.dependencies import require_admin
 from app.models.collection_item import CollectionItem
 from app.models.user import User
 from app.services.external.arr import ArrClient, ArrError, Progress
+from app.services.external.claude import claude_client
 from app.services.external.seerr import SeerrClient, SeerrError
+from app.services.stuck_fix import jobs as stuck_jobs
 
 router = APIRouter()
 
@@ -34,6 +36,11 @@ def get_sonarr_client() -> ArrClient:
 
 def get_radarr_client() -> ArrClient:
     return ArrClient(kind="radarr")
+
+
+def get_claude_ready() -> bool:
+    """The Fix button needs a Claude API key (For You keeps its own provider setting)."""
+    return claude_client.is_configured
 
 
 async def _queue(client: ArrClient) -> dict[str, Progress]:
@@ -75,9 +82,11 @@ async def download_status(
     seerr: SeerrClient = Depends(get_seerr_client),
     sonarr: ArrClient = Depends(get_sonarr_client),
     radarr: ArrClient = Depends(get_radarr_client),
+    claude_ready: bool = Depends(get_claude_ready),
 ) -> dict:
+    fix_enabled = claude_ready and (sonarr.is_configured or radarr.is_configured)
     if not seerr.is_configured:
-        return {"enabled": False, "states": {}, "progress": {}}
+        return {"enabled": False, "states": {}, "progress": {}, "fix_enabled": False}
     result = await db.execute(
         select(CollectionItem).where(
             CollectionItem.id.in_(data.item_ids),
@@ -86,7 +95,7 @@ async def download_status(
     )
     items = [i for i in result.scalars().all() if _eligible(i, current_user)]
     if not items:
-        return {"enabled": True, "states": {}, "progress": {}}
+        return {"enabled": True, "states": {}, "progress": {}, "fix_enabled": fix_enabled}
     has = {t: any(i.media_type == t for i in items) for t in DOWNLOADABLE_TYPES}
     no_queue: dict[str, Progress] = {}
 
@@ -107,7 +116,7 @@ async def download_status(
             state = "stuck" if entry.stuck else "downloading"
             progress[str(item.id)] = {"percent": entry.percent, "timeleft": entry.timeleft}
         states[str(item.id)] = state
-    return {"enabled": True, "states": states, "progress": progress}
+    return {"enabled": True, "states": states, "progress": progress, "fix_enabled": fix_enabled}
 
 
 @router.post("/{item_id}")
@@ -131,3 +140,54 @@ async def request_download(
     except (SeerrError, ValueError):
         raise HTTPException(status_code=502, detail="Couldn't reach Seerr")
     return {"state": state}
+
+
+# --- Fix a stuck download with Claude: investigate → owner reviews → Apply ---
+
+
+@router.post("/{item_id}/fix", status_code=202)
+async def start_stuck_fix(
+    item_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    sonarr: ArrClient = Depends(get_sonarr_client),
+    radarr: ArrClient = Depends(get_radarr_client),
+    claude_ready: bool = Depends(get_claude_ready),
+) -> dict:
+    item = await db.get(CollectionItem, item_id)
+    if item is None or item.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if not _eligible(item, current_user) or not item.external_id:
+        raise HTTPException(status_code=422, detail="Only Up Next movies and shows can be fixed.")
+    if not claude_ready:
+        raise HTTPException(status_code=503, detail="Add ANTHROPIC_API_KEY to MediaShelf's .env to use Fix.")
+    arr = sonarr if item.media_type == "show" else radarr
+    if not arr.is_configured:
+        raise HTTPException(status_code=503, detail=f"{arr.kind.capitalize()} isn't set up in MediaShelf.")
+    try:
+        queue = await arr.queue_progress()
+    except ArrError:
+        raise HTTPException(status_code=502, detail=f"Couldn't reach {arr.kind.capitalize()}.")
+    entry = queue.get(item.external_id)
+    if entry is None or not entry.stuck:
+        raise HTTPException(status_code=409, detail="This download isn't stuck anymore.")
+    arrs = {c.kind: c for c in (sonarr, radarr) if c.is_configured}
+    return {"job_id": stuck_jobs.start_fix(current_user.id, item, arrs=arrs)}
+
+
+@router.get("/fix/{job_id}")
+async def get_stuck_fix(job_id: str, current_user: User = Depends(require_admin)) -> dict:
+    job = stuck_jobs.get_job(job_id, current_user.id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That fix has expired. Start it again.")
+    return job
+
+
+@router.post("/fix/{job_id}/apply")
+async def apply_stuck_fix(job_id: str, current_user: User = Depends(require_admin)) -> dict:
+    try:
+        return await stuck_jobs.apply(job_id, current_user.id)
+    except stuck_jobs.JobNotFound:
+        raise HTTPException(status_code=404, detail="That fix has expired. Start it again.")
+    except stuck_jobs.JobConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))

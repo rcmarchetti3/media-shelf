@@ -96,13 +96,14 @@ def _status(items, seerr, sonarr=None, radarr=None):
     return asyncio.run(download_status(
         data, db=StubDB(items), current_user=Admin(), seerr=seerr,
         sonarr=sonarr or FakeArr(configured=False), radarr=radarr or FakeArr(configured=False),
+        claude_ready=False,
     ))
 
 
 def test_status_disabled_when_unconfigured():
     seerr = FakeSeerr(configured=False)
     result = _status([_item()], seerr)
-    assert result == {"enabled": False, "states": {}, "progress": {}}
+    assert result == {"enabled": False, "states": {}, "progress": {}, "fix_enabled": False}
     assert seerr.lookups == []
 
 
@@ -250,3 +251,95 @@ def test_arr_not_called_when_nothing_eligible():
     radarr = FakeArr()
     _status([_item("vinyl")], FakeSeerr(), radarr=radarr)
     assert radarr.calls == 0
+
+
+# --- Fix (Claude) endpoints ---
+
+from app.api.v1.downloads.router import apply_stuck_fix, get_stuck_fix, start_stuck_fix  # noqa: E402
+from app.services.stuck_fix import jobs as stuck_jobs  # noqa: E402
+
+
+def _start(item, sonarr=None, radarr=None, claude_ready=True, items=None):
+    sonarr = sonarr or FakeArr(configured=False)
+    radarr = radarr or FakeArr(configured=False)
+    sonarr.kind, radarr.kind = "sonarr", "radarr"
+    return asyncio.run(start_stuck_fix(
+        item.id, db=StubDB(items or [item]), current_user=Admin(),
+        sonarr=sonarr, radarr=radarr, claude_ready=claude_ready,
+    ))
+
+
+def _expect(code, fn):
+    with pytest.raises(HTTPException) as exc:
+        fn()
+    assert exc.value.status_code == code
+    return exc.value
+
+
+def test_status_reports_fix_enabled():
+    movie = _item("movie", external_id="1")
+    data = StatusRequest(item_ids=[movie.id])
+    result = asyncio.run(download_status(
+        data, db=StubDB([movie]), current_user=Admin(), seerr=FakeSeerr(),
+        sonarr=FakeArr(configured=False), radarr=FakeArr(), claude_ready=True,
+    ))
+    assert result["fix_enabled"] is True
+    off = asyncio.run(download_status(
+        data, db=StubDB([movie]), current_user=Admin(), seerr=FakeSeerr(),
+        sonarr=FakeArr(configured=False), radarr=FakeArr(), claude_ready=False,
+    ))
+    assert off["fix_enabled"] is False
+
+
+def test_fix_needs_claude_key():
+    movie = _item("movie", external_id="769")
+    radarr = FakeArr({"769": Progress(percent=100, stuck=True, timeleft=None)})
+    exc = _expect(503, lambda: _start(movie, radarr=radarr, claude_ready=False))
+    assert "ANTHROPIC_API_KEY" in exc.detail
+
+
+def test_fix_needs_the_items_arr():
+    _expect(503, lambda: _start(_item("show", external_id="1"), radarr=FakeArr()))
+
+
+def test_fix_only_for_stuck_items():
+    movie = _item("movie", external_id="769")
+    radarr = FakeArr({"769": Progress(percent=40, stuck=False, timeleft=None)})
+    _expect(409, lambda: _start(movie, radarr=radarr))
+    _expect(409, lambda: _start(movie, radarr=FakeArr({})))
+
+
+def test_fix_rejects_ineligible_and_other_users_items():
+    _expect(422, lambda: _start(_item("movie", status="watched", external_id="769"), radarr=FakeArr()))
+    _expect(404, lambda: _start(_item(user_id=uuid.uuid4()), radarr=FakeArr()))
+
+
+def test_fix_arr_unreachable_is_502():
+    _expect(502, lambda: _start(_item("movie", external_id="769"), radarr=FakeArr(error=ArrError("down"))))
+
+
+def test_fix_starts_a_job(monkeypatch):
+    movie = _item("movie", external_id="769")
+    radarr = FakeArr({"769": Progress(percent=100, stuck=True, timeleft=None)})
+    started = {}
+
+    def fake_start(user_id, item, arrs=None, **_):
+        started.update(user_id=user_id, item=item, arrs=arrs)
+        return "job-1"
+
+    monkeypatch.setattr(stuck_jobs, "start_fix", fake_start)
+    assert _start(movie, radarr=radarr) == {"job_id": "job-1"}
+    assert started["item"] is movie and set(started["arrs"]) == {"radarr"}
+
+
+def test_get_and_apply_unknown_job_is_404():
+    _expect(404, lambda: asyncio.run(get_stuck_fix("nope", current_user=Admin())))
+    _expect(404, lambda: asyncio.run(apply_stuck_fix("nope", current_user=Admin())))
+
+
+def test_apply_conflict_is_409(monkeypatch):
+    async def conflict(job_id, user_id, arrs=None):
+        raise stuck_jobs.JobConflict("This fix is applied.")
+
+    monkeypatch.setattr(stuck_jobs, "apply", conflict)
+    _expect(409, lambda: asyncio.run(apply_stuck_fix("j", current_user=Admin())))
