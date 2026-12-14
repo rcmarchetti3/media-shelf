@@ -157,3 +157,27 @@ Plus, using `httpx.MockTransport` (patch `httpx.AsyncClient` in the module or in
 - [ ] **Step 1:** Add `SEERR_URL=http://192.168.5.118:5055` and `SEERR_API_KEY=<key>` to `~/docker/media-shelf/.env` (not synced by rsync); add both, blank, to `.env.example` / README config table in the repo and commit.
 - [ ] **Step 2:** Ask Rich to approve the deploy. Back up DB to `~/backups/media-shelf/`, rsync with deploy.sh's excludes, `docker compose up -d --build`.
 - [ ] **Step 3: Verify** — `https://shelf.marchettimedia.com/up-next` shows buttons with correct states; `docker compose logs api` clean.
+
+---
+
+## Phase 3 — Download progress (addendum in spec)
+
+### Task 6: Sonarr/Radarr queue progress (backend)
+
+**Files:** Create `backend/app/services/external/arr.py`; modify `backend/app/config.py`, `backend/app/api/v1/downloads/router.py`; tests `backend/tests/test_arr.py`, `backend/tests/test_downloads.py`.
+
+**Interfaces:**
+- `@dataclass Progress(percent: int, stuck: bool, timeleft: str | None)`
+- `def summarize_queue(records: list[dict], tmdb_key: str) -> dict[str, Progress]` — pure; `tmdb_key` is `"series"` or `"movie"`; groups by `str(record[tmdb_key]["tmdbId"])`, dedupes by `downloadId`.
+- `class ArrClient(url, api_key, kind: Literal["sonarr","radarr"], transport=None)` with `is_configured` and `async def queue_progress() -> dict[str, Progress]` (GET `/api/v3/queue?pageSize=1000&include{Series|Movie}=true`, header `X-Api-Key`); raises `ArrError` on failure.
+- Status response gains `"progress": {item_id: {"percent": int, "timeleft": str|null}}`; state values gain `"downloading"` and `"stuck"`.
+
+Tests (RED first): percent over deduped jobs (season pack of 10 records = one job); two jobs aggregate; `importBlocked` → stuck; size 0 safe; client path/header; error → ArrError; router: queue entry turns `requested` into `downloading` with progress; arr failure leaves Seerr states intact; arr unconfigured → no progress.
+
+### Task 7: Progress in the UI + auto-refresh + item page
+
+**Files:** `frontend/src/lib/downloads.ts`, `frontend/src/components/DownloadButton.tsx`, `frontend/src/pages/CollectionPage.tsx`, `frontend/src/pages/ItemDetailPage.tsx`, new hook `frontend/src/lib/useDownloadStates.ts` (`useDownloadStates(items, enabled) -> { states, progress, setState }`, polls every 60 s while any state is requested/downloading).
+Labels: `Downloading 42%` (title = "About 6h left"), `Stuck` (destructive tint label, title "Check Sonarr/Radarr"). Verify on dev stack with The Lincoln Lawyer / The Lodge (both downloading now).
+
+### Task 8: Deploy (replaces Task 5 timing)
+As Task 5, plus `SONARR_*`/`RADARR_*` in live `.env`.

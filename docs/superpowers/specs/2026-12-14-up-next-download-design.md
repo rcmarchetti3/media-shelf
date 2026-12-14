@@ -47,3 +47,16 @@ Seerr/Sonarr/Radarr UIs.
 
 ## Left to the builder
 Endpoint shapes, status caching/polling, error toasts, test coverage.
+
+## Addendum (2026-12-14): download progress — approved by Rich
+
+Rich and his wife want to see from MediaShelf what is downloading and what is done.
+
+- **States:** `Requested` (Seerr has it, nothing in the download queue yet) → `Downloading 42%` → `Available` (in Plex). Plus **`Stuck`** when the queue entry has `trackedDownloadState` `importBlocked`/`importFailed`/`failedPending` or `trackedDownloadStatus` `error` — "check Sonarr/Radarr".
+- **Source (Rich chose):** SABnzbd progress as relayed by the Sonarr and Radarr queue APIs (`/api/v3/queue?includeSeries|includeMovie=true`), which map each SAB job to a TMDB ID. Not SABnzbd directly (release-name matching is fragile).
+- **Percent:** `1 - Σsizeleft / Σsize` over **distinct `downloadId`s** for the item (season packs repeat one job per episode). Tooltip shows `timeleft` of the slowest job.
+- **Queue entry wins:** if an item has queue entries it shows Downloading/Stuck even when Seerr says partially available.
+- **Refresh:** every 60 s while Up Next or the item page is open, only while something is requested/downloading.
+- **Item page:** the same status/button on a movie/show's detail page (admin, `want_to_watch`).
+- **Config:** `SONARR_URL`, `SONARR_API_KEY`, `RADARR_URL`, `RADARR_API_KEY`; missing → no progress, Requested/Available still work. Each queue is fetched once per status call (not per item); a failure just drops progress.
+- **Deploy** only after progress is done (Rich).
