@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     IGDB_CLIENT_ID: str = ""
     IGDB_CLIENT_SECRET: str = ""
     RAWG_API_KEY: str = ""
+    # Empty SEERR_URL or SEERR_API_KEY hides the Up Next download button
+    SEERR_URL: str = ""
+    SEERR_API_KEY: str = ""
     # Empty OLLAMA_URL disables AI recommendations
     OLLAMA_URL: str = ""
     OLLAMA_MODEL: str = "gemma3:12b"
