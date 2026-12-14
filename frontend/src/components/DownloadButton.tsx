@@ -21,11 +21,14 @@ export function DownloadButton({ itemId, title, state, onRequested, className }:
 
   if (state === "requested" || state === "available") {
     const Icon = state === "available" ? CheckIcon : ClockIcon;
+    // A status label, not a dimmed control: full opacity so it stays readable over cover art
     return (
-      <Button size="xs" variant="secondary" disabled className={className}>
-        <Icon data-icon="inline-start" strokeWidth={1.5} />
+      <span
+        className={`inline-flex h-6 items-center gap-1 rounded-md bg-secondary pl-1.5 pr-2 text-xs font-medium whitespace-nowrap text-secondary-foreground [&_svg]:size-3 ${className ?? ""}`}
+      >
+        <Icon strokeWidth={1.5} aria-hidden="true" />
         {state === "available" ? "Available" : "Requested"}
-      </Button>
+      </span>
     );
   }
 
