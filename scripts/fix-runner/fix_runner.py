@@ -11,7 +11,7 @@ Config (environment, e.g. from ~/.config/mediashelf-fix-runner/env):
   FIX_MCP_URL         MediaShelf's MCP endpoint as seen from the host,
                       e.g. http://127.0.0.1:8084/api/v1/fix-mcp/mcp (required)
   CLAUDE_BIN          absolute path to the claude executable (required under systemd)
-  FIX_RUNNER_PORT     default 8790
+  FIX_RUNNER_PORT     default 8795
 Stdlib only (the server has no python venv).
 """
 
@@ -39,7 +39,7 @@ class Config:
     secret: str
     mcp_url: str
     claude_bin: str
-    port: int = 8790
+    port: int = 8795
     max_timeout: int = 300
 
 
@@ -167,7 +167,7 @@ def main() -> None:
         secret=os.environ["FIX_RUNNER_SECRET"],
         mcp_url=os.environ["FIX_MCP_URL"],
         claude_bin=os.environ.get("CLAUDE_BIN") or shutil.which("claude") or "claude",
-        port=int(os.environ.get("FIX_RUNNER_PORT", "8790")),
+        port=int(os.environ.get("FIX_RUNNER_PORT", "8795")),
     )
     if len(config.secret) < 16:
         raise SystemExit("FIX_RUNNER_SECRET must be at least 16 characters")

@@ -267,7 +267,7 @@ def test_fix_ready_by_provider(monkeypatch):
     monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "claude_code")
     monkeypatch.setattr(jobs.settings, "FIX_RUNNER_URL", "")
     assert jobs.fix_ready() == (False, "Set FIX_RUNNER_URL and FIX_RUNNER_SECRET to use Fix.")
-    monkeypatch.setattr(jobs.settings, "FIX_RUNNER_URL", "http://172.24.0.1:8790")
+    monkeypatch.setattr(jobs.settings, "FIX_RUNNER_URL", "http://172.24.0.1:8795")
     monkeypatch.setattr(jobs.settings, "FIX_RUNNER_SECRET", "s")
     assert jobs.fix_ready() == (True, None)
     monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "api")

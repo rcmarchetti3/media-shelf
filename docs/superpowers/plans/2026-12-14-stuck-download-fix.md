@@ -60,6 +60,6 @@ Spike (done): `claude -p --tools "" --strict-mcp-config --mcp-config <http serve
 `backend/app/services/stuck_fix/claude_code.py`: `async def investigate_with_claude_code(context, arrs, runner=None) -> Investigation`: create session token (secrets.token_urlsafe(32)), register `{arrs, steps, scope}`, POST runner `/run` `{prompt, system, mcp_url, token, timeout}` with `X-Runner-Secret`, map runner errors (unreachable / not_logged_in / usage_limit / timeout) to FixFailed messages, drop session at end. Config: `FIX_PROVIDER`, `FIX_RUNNER_URL`, `FIX_RUNNER_SECRET`, `FIX_MCP_URL`. `jobs` picks provider; `get_claude_ready` → provider readiness.
 
 ### Task 8: Host helper
-`scripts/fix-runner/fix_runner.py` (stdlib only) + `fix-runner.service` (systemd --user). Binds 0.0.0.0:8790, accepts only 172.16.0.0/12 clients + matching secret, one run at a time, runs the spike's command in a fresh temp dir with a hard timeout, classifies errors, returns `{ok, result | error}`. Tests: `scripts/fix-runner/test_fix_runner.py` with a fake `claude` executable.
+`scripts/fix-runner/fix_runner.py` (stdlib only) + `fix-runner.service` (systemd --user). Binds 0.0.0.0:8795, accepts only 172.16.0.0/12 clients + matching secret, one run at a time, runs the spike's command in a fresh temp dir with a hard timeout, classifies errors, returns `{ok, result | error}`. Tests: `scripts/fix-runner/test_fix_runner.py` with a fake `claude` executable.
 
 ### Task 9: Verify end-to-end on the dev stack (real Claude Code, GoodFellas, no Apply), then deploy with Rich's OK.
