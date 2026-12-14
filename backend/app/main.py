@@ -9,12 +9,15 @@ from app.api.v1.router import api_v1_router
 from app.config import settings
 from app.database import async_session
 from app.services.recommendation_store import refresh_loop
+from app.services.stuck_fix.mcp_server import fix_mcp, fix_mcp_app
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(refresh_loop())
-    yield
+    # The mounted MCP app's own lifespan never runs, so the host app starts its session manager
+    async with fix_mcp.session_manager.run():
+        yield
     task.cancel()
 
 
@@ -29,6 +32,8 @@ app.add_middleware(
 )
 
 app.include_router(api_v1_router)
+# Fix tools for a Claude Code run on the host (bearer token per investigation)
+app.mount("/api/v1/fix-mcp", fix_mcp_app)
 
 
 @app.get("/health")

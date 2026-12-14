@@ -128,66 +128,91 @@ def _error(tool_use_id: str, message: str) -> dict:
     return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message, "is_error": True}
 
 
-async def _run_tool(block, arrs: dict, steps: list[Step], scope: Scope | None) -> dict:
+@dataclass
+class ToolSession:
+    """What one investigation's tools work against: configured arrs, the item's scope,
+    and the steps proposed so far. Shared by the API loop and the Claude Code MCP tools."""
+    arrs: dict
+    steps: list[Step]
+    scope: Scope | None
+
+
+class ToolRefused(Exception):
+    """A tool call that goes back to Claude as an error."""
+
+
+async def run_arr_get(session: ToolSession, service: str, path: str, query: str) -> str:
+    arr = session.arrs.get(service)
+    if arr is None:
+        raise ToolRefused(f"{service} isn't set up in MediaShelf.")
+    try:
+        clean = normalize_get(path or "")
+        data = await arr.get_json(clean, _query(query or ""))
+    except (StepRejected, ArrError) as exc:
+        raise ToolRefused(str(exc)) from exc
+    return _clip(redact(data))
+
+
+async def run_propose_step(
+    session: ToolSession, service: str, method: str, path: str, query: str, body_json: str, summary: str
+) -> str:
+    if len(session.steps) >= MAX_STEPS:
+        raise ToolRefused(f"At most {MAX_STEPS} steps; finish with your note.")
+    if service not in session.arrs:
+        raise ToolRefused(f"{service} isn't set up in MediaShelf.")
+    if session.scope is None:
+        raise ToolRefused("This download couldn't be found in the queue, so no changes can be proposed.")
+    try:
+        raw_body = body_json or ""
+        body = json.loads(raw_body) if raw_body.strip() else None
+        if body is not None and not isinstance(body, dict):
+            raise StepRejected("body_json must be a JSON object.")
+        checked = await vet(service, method or "", path or "", _query(query or ""), body, session.scope, session.arrs[service])
+    except json.JSONDecodeError as exc:
+        raise ToolRefused("body_json is not valid JSON.") from exc
+    except StepRejected as exc:
+        raise ToolRefused(str(exc)) from exc
+    note = (summary or "").strip()[:300] or "Unnamed step"
+    session.steps.append(Step(service, checked.method, checked.path, checked.query, checked.body, note, checked.description))
+    return f"Recorded as step {len(session.steps)}: {checked.description} It runs only if the owner clicks Apply."
+
+
+def session_for(context: dict, arrs: dict) -> ToolSession:
+    try:
+        scope = scope_from_context(context)
+    except StepRejected:
+        scope = None
+    return ToolSession(arrs=arrs, steps=[], scope=scope)
+
+
+def first_message(context: dict) -> str:
+    return "This download is stuck. Look into it and propose a fix.\n\n" + json.dumps(context, ensure_ascii=False, indent=1)
+
+
+async def _run_tool(block, session: ToolSession) -> dict:
     args = block.input or {}
-    service = args.get("service")
-    if block.name == "arr_get":
-        arr = arrs.get(service)
-        if arr is None:
-            return _error(block.id, f"{service} isn't set up in MediaShelf.")
-        try:
-            path = normalize_get(args.get("path", ""))
-            data = await arr.get_json(path, _query(args.get("query", "")))
-        except (StepRejected, ArrError) as exc:
-            return _error(block.id, str(exc))
-        return {"type": "tool_result", "tool_use_id": block.id, "content": _clip(redact(data))}
-
-    if block.name == "propose_step":
-        if len(steps) >= MAX_STEPS:
-            return _error(block.id, f"At most {MAX_STEPS} steps; finish with your note.")
-        if service not in arrs:
-            return _error(block.id, f"{service} isn't set up in MediaShelf.")
-        if scope is None:
-            return _error(block.id, "This download couldn't be found in the queue, so no changes can be proposed.")
-        try:
-            raw_body = args.get("body_json") or ""
-            body = json.loads(raw_body) if raw_body.strip() else None
-            if body is not None and not isinstance(body, dict):
-                raise StepRejected("body_json must be a JSON object.")
-            checked = await vet(
-                service, args.get("method", ""), args.get("path", ""), _query(args.get("query", "")),
-                body, scope, arrs[service],
+    try:
+        if block.name == "arr_get":
+            content = await run_arr_get(session, args.get("service"), args.get("path"), args.get("query"))
+        elif block.name == "propose_step":
+            content = await run_propose_step(
+                session, args.get("service"), args.get("method"), args.get("path"),
+                args.get("query"), args.get("body_json"), args.get("summary"),
             )
-        except json.JSONDecodeError:
-            return _error(block.id, "body_json is not valid JSON.")
-        except StepRejected as exc:
-            return _error(block.id, str(exc))
-        summary = (args.get("summary") or "").strip()[:300] or "Unnamed step"
-        steps.append(Step(service, checked.method, checked.path, checked.query, checked.body, summary, checked.description))
-        return {
-            "type": "tool_result",
-            "tool_use_id": block.id,
-            "content": f"Recorded as step {len(steps)}: {checked.description} It runs only if the owner clicks Apply.",
-        }
-
-    return _error(block.id, f"Unknown tool {block.name}.")
+        else:
+            raise ToolRefused(f"Unknown tool {block.name}.")
+    except ToolRefused as exc:
+        return _error(block.id, str(exc))
+    return {"type": "tool_result", "tool_use_id": block.id, "content": content}
 
 
 async def investigate(context: dict, arrs: dict, client=None) -> Investigation:
     """Run the loop. `arrs` maps 'sonarr'/'radarr' to configured ArrClients."""
     client = client or claude_client._get()
-    try:
-        scope = scope_from_context(context)
-    except StepRejected:
-        scope = None
+    session = session_for(context, arrs)
     started = time.monotonic()
     tokens_in = tokens_out = 0
-    steps: list[Step] = []
-    messages: list[dict] = [{
-        "role": "user",
-        "content": "This download is stuck. Look into it and propose a fix.\n\n"
-        + json.dumps(context, ensure_ascii=False, indent=1),
-    }]
+    messages: list[dict] = [{"role": "user", "content": first_message(context)}]
 
     for _ in range(MAX_TURNS):
         response = await client.beta.messages.create(
@@ -215,7 +240,7 @@ async def investigate(context: dict, arrs: dict, client=None) -> Investigation:
             price_in, price_out = PRICES.get(settings.CLAUDE_MODEL, (0.0, 0.0))
             return Investigation(
                 explanation=explanation or "Claude didn't leave a note.",
-                steps=steps,
+                steps=session.steps,
                 stats={
                     "prompt_tokens": tokens_in,
                     "output_tokens": tokens_out,
@@ -226,7 +251,7 @@ async def investigate(context: dict, arrs: dict, client=None) -> Investigation:
 
         # Keep the whole assistant turn (thinking blocks included) and answer every call at once
         messages.append({"role": "assistant", "content": response.content})
-        results = [await _run_tool(b, arrs, steps, scope) for b in tool_uses]
+        results = [await _run_tool(b, session) for b in tool_uses]
         messages.append({"role": "user", "content": results})
 
     raise FixFailed("Claude couldn't settle on a fix. Check it in Sonarr or Radarr.")
