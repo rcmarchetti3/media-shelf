@@ -18,6 +18,7 @@ export interface YearReviewItem {
   status: string | null;
   image_url: string | null;
   finished_at: string | null;
+  removable: boolean;
 }
 
 export interface YearData {
@@ -51,4 +52,9 @@ export function monthPickIso(year: number, month: number): string {
 /** Month (1–12) an ISO date falls in, read in the given zone. */
 export function monthOf(iso: string, timeZone = "America/New_York"): number {
   return Number(new Intl.DateTimeFormat("en-US", { month: "numeric", timeZone }).format(new Date(iso)));
+}
+
+/** YYYY-MM-DD of an ISO date in the given zone (for date inputs). */
+export function localDateOf(iso: string, timeZone = "America/New_York"): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(iso));
 }

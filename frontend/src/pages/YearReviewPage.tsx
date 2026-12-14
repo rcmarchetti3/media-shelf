@@ -153,10 +153,13 @@ export function YearReviewPage() {
             <Button size="sm" disabled={saving} onClick={() => save(monthPickIso(year, month))}>
               {inList.has(selected.id) ? "Change month" : `Add to ${year}`}
             </Button>
-            {inList.has(selected.id) && (
+            {inList.has(selected.id) && selected.removable && (
               <Button size="sm" variant="outline" disabled={saving} onClick={() => save(null)}>
                 Remove from {year}
               </Button>
+            )}
+            {inList.has(selected.id) && !selected.removable && (
+              <span className="text-sm">In because you added it this year. Change its status to leave it out.</span>
             )}
             <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>Cancel</Button>
           </CardContent>

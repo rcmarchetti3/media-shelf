@@ -64,3 +64,19 @@ def test_public_year_ok_has_cache_header_and_no_notes(monkeypatch):
 def test_public_year_out_of_range_year_404(monkeypatch):
     monkeypatch.setattr(settings, "PUBLIC_YEAR_USER", "rich")
     assert _client(monkeypatch).get("/api/v1/public/year/99999").status_code == 404
+
+
+def test_review_item_removable_only_when_dated():
+    from app.api.v1.year.router import _review_item
+
+    still_going = CollectionItem(
+        id=uuid.uuid4(), media_type="show", title="Andor", status="watching",
+        image_url=None, finished_at=None,
+    )
+    dated = CollectionItem(
+        id=uuid.uuid4(), media_type="movie", title="Heat", status="watched",
+        image_url=None, finished_at=datetime(2026, 4, 2, 20, tzinfo=UTC),
+    )
+    # Clearing finished_at can't take an undated still-going item out of the year
+    assert _review_item(still_going)["removable"] is False
+    assert _review_item(dated)["removable"] is True

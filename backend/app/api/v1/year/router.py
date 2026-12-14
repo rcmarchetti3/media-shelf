@@ -53,6 +53,8 @@ def _review_item(item: CollectionItem) -> dict:
         "status": item.status,
         "image_url": item.image_url,
         "finished_at": item.finished_at.isoformat() if item.finished_at else None,
+        # Only a set date can be cleared; an undated still-going item is in by its added date
+        "removable": item.finished_at is not None,
     }
 
 

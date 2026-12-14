@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { localDateOf } from "@/lib/year";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -202,7 +203,7 @@ export function ItemDetailPage() {
       notes: data.notes ?? "",
       tags: data.tags?.join(", ") ?? "",
       is_favorite: data.is_favorite ?? false,
-      finished_on: data.finished_at ? data.finished_at.slice(0, 10) : "",
+      finished_on: data.finished_at ? localDateOf(data.finished_at) : "",
     });
     const meta = data.metadata ?? {};
     // Take whichever is higher: what's saved, or TMDB's count (new seasons air)
@@ -309,7 +310,7 @@ export function ItemDetailPage() {
           is_favorite: editFields.is_favorite,
           metadata: mergedMeta,
           // Only when edited: otherwise the server dates it from the status change
-          ...(editFields.finished_on !== (item?.finished_at?.slice(0, 10) ?? "")
+          ...(editFields.finished_on !== (item?.finished_at ? localDateOf(item.finished_at) : "")
             ? { finished_at: editFields.finished_on ? `${editFields.finished_on}T16:00:00Z` : null }
             : {}),
         }),
