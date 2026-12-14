@@ -131,6 +131,12 @@ SEERR_URL=http://<seerr-host>:5055
 SEERR_API_KEY=<Seerr → Settings → General → API Key>
 ```
 
+### Fixing stuck downloads (optional)
+
+When Sonarr or Radarr can't finish a download, Up Next shows **Stuck · Fix**. Claude looks into it (read-only), proposes steps that MediaShelf checks against a strict allowlist (only this download, never replacing or deleting library files, no settings), and nothing runs until you click **Apply**.
+
+By default this runs **Claude Code on the host** with your Claude subscription (`FIX_PROVIDER=claude_code`): install the helper in `scripts/fix-runner/` (see the comments in `mediashelf-fix-runner.service`) and set `FIX_RUNNER_URL` / `FIX_RUNNER_SECRET`. Set `FIX_PROVIDER=api` and `ANTHROPIC_API_KEY` to use the Claude API instead.
+
 ## Quick Start
 
 ### Prerequisites

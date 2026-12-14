@@ -1,0 +1,20 @@
+# systemd user service for the MediaShelf fix runner (runs Claude Code as you).
+# Install:
+#   mkdir -p ~/.config/systemd/user ~/.config/mediashelf-fix-runner
+#   cp scripts/fix-runner/mediashelf-fix-runner.service ~/.config/systemd/user/
+#   cp scripts/fix-runner/env.example ~/.config/mediashelf-fix-runner/env  # then fill it in, chmod 600
+#   systemctl --user daemon-reload && systemctl --user enable --now mediashelf-fix-runner
+# Needs lingering (loginctl enable-linger) to run while you're logged out.
+[Unit]
+Description=MediaShelf fix runner (Claude Code for stuck downloads)
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/mediashelf-fix-runner/env
+ExecStart=/usr/bin/python3 %h/docker/media-shelf/scripts/fix-runner/fix_runner.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
