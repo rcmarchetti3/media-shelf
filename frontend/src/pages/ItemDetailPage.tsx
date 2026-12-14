@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -29,6 +29,9 @@ import type { CollectionItem, SearchResult, SearchResponse } from "@/lib/types";
 import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import { RawgCredit } from "@/components/RawgCredit";
+import { DownloadButton } from "@/components/DownloadButton";
+import { useDownloadStates } from "@/hooks/useDownloadStates";
+import { useAuth } from "@/lib/auth";
 import { getStatusClass } from "@/components/ShelfItem";
 
 function getSearchEndpoint(mediaType: string): string {
@@ -135,6 +138,13 @@ export function ItemDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [item, setItem] = useState<CollectionItem | null>(null);
+  // Up Next movies/shows: Download button, or where the download stands
+  const { isAdmin } = useAuth();
+  const downloadItems = useMemo(
+    () => (item && item.status === "want_to_watch" ? [item] : []),
+    [item]
+  );
+  const download = useDownloadStates(downloadItems, isAdmin);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -529,6 +539,15 @@ export function ItemDetailPage() {
                   {statusIcon && <span aria-hidden>{statusIcon}</span>}
                   {getStatusLabel(item.status)}
                 </span>
+              )}
+              {download.states?.[item.id] && (
+                <DownloadButton
+                  itemId={item.id}
+                  title={item.title}
+                  state={download.states[item.id]}
+                  progress={download.progress[item.id]}
+                  onRequested={(next) => download.setState(item.id, next)}
+                />
               )}
               {item.media_type === "show" && watchedSeasons.length > 0 ? (
                 <span className="glass-pill">

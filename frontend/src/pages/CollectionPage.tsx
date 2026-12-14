@@ -7,6 +7,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShelfGrid } from "@/components/ShelfGrid";
+import { DownloadButton } from "@/components/DownloadButton";
+import { useAuth } from "@/lib/auth";
+import { useDownloadStates } from "@/hooks/useDownloadStates";
 import {
   Select,
   SelectContent,
@@ -163,6 +166,29 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+
+  // Up Next only: where each movie/show stands in Seerr and the download queue.
+  const { isAdmin } = useAuth();
+  const {
+    states: downloadStates,
+    progress: downloadProgress,
+    setState: setDownloadState,
+  } = useDownloadStates(items, section === "up-next" && isAdmin && !isLoading);
+
+  const renderDownload = (item: CollectionItem, className?: string) => {
+    const state = downloadStates?.[item.id];
+    if (!state) return null;
+    return (
+      <DownloadButton
+        itemId={item.id}
+        title={item.title}
+        state={state}
+        progress={downloadProgress[item.id]}
+        className={className}
+        onRequested={(next) => setDownloadState(item.id, next)}
+      />
+    );
+  };
 
   // Scroll restoration: restore after data loads
   useEffect(() => {
@@ -429,7 +455,11 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
       ) : (
         <>
           {viewMode === "grid" ? (
-            <ShelfGrid items={items} onItemClick={saveScroll} />
+            <ShelfGrid
+              items={items}
+              onItemClick={saveScroll}
+              renderAction={downloadStates ? (item) => renderDownload(item) : undefined}
+            />
           ) : (
             /* List / Table view */
             <Card className="overflow-hidden">
@@ -444,6 +474,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
                     <TableHead className="hidden lg:table-cell">Rating</TableHead>
                     <TableHead className="hidden lg:table-cell">Added</TableHead>
                     <TableHead className="hidden xl:table-cell">By</TableHead>
+                    {downloadStates && <TableHead className="w-28"></TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -540,6 +571,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
                           {item.added_by_name || "—"}
                         </Link>
                       </TableCell>
+                      {downloadStates && (
+                        <TableCell className="p-2 text-right">{renderDownload(item)}</TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

@@ -1,0 +1,94 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { AlertTriangleIcon, CheckIcon, ClockIcon, DownloadIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api";
+import {
+  describeTimeLeft,
+  requestDownload,
+  type DownloadProgress,
+  type DownloadState,
+} from "@/lib/downloads";
+
+type DownloadButtonProps = {
+  itemId: string;
+  title: string;
+  state: DownloadState;
+  progress?: DownloadProgress;
+  onRequested: (state: DownloadState) => void;
+  className?: string;
+};
+
+const LABEL = "inline-flex h-6 items-center gap-1 rounded-md pl-1.5 pr-2 text-xs font-medium whitespace-nowrap [&_svg]:size-3";
+
+/** Sends an Up Next movie or show to Seerr, then shows where it stands. */
+export function DownloadButton({ itemId, title, state, progress, onRequested, className }: DownloadButtonProps) {
+  const [busy, setBusy] = useState(false);
+  const extra = className ?? "";
+
+  if (state === "unavailable") return null;
+
+  // Status labels, not dimmed controls: full opacity so they stay readable over cover art
+  if (state === "available" || state === "requested") {
+    const Icon = state === "available" ? CheckIcon : ClockIcon;
+    return (
+      <span className={`${LABEL} bg-secondary text-secondary-foreground ${extra}`}>
+        <Icon strokeWidth={1.5} aria-hidden="true" />
+        {state === "available" ? "Available" : "Requested"}
+      </span>
+    );
+  }
+
+  if (state === "downloading") {
+    const percent = progress?.percent ?? 0;
+    return (
+      <span
+        className={`${LABEL} relative overflow-hidden bg-secondary text-secondary-foreground ${extra}`}
+        title={describeTimeLeft(progress?.timeleft ?? null) ?? undefined}
+      >
+        <DownloadIcon strokeWidth={1.5} aria-hidden="true" />
+        Downloading {percent}%
+        <span
+          className="absolute bottom-0 left-0 h-0.5 bg-primary"
+          style={{ width: `${percent}%` }}
+          aria-hidden="true"
+        />
+      </span>
+    );
+  }
+
+  if (state === "stuck") {
+    return (
+      <span
+        className={`${LABEL} border border-destructive/40 bg-background text-foreground ${extra}`}
+        title="The download stalled. Check Sonarr or Radarr."
+      >
+        <AlertTriangleIcon strokeWidth={1.5} className="text-destructive" aria-hidden="true" />
+        Stuck
+      </span>
+    );
+  }
+
+  const handleClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await requestDownload(itemId);
+      toast.success(`Requested "${title}"`);
+      onRequested(result.state);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't reach Seerr");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button size="xs" disabled={busy} onClick={handleClick} className={className}>
+      <DownloadIcon data-icon="inline-start" strokeWidth={1.5} />
+      {busy ? "Requesting…" : "Download"}
+    </Button>
+  );
+}
