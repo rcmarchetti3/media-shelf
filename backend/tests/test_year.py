@@ -127,3 +127,35 @@ def test_in_progress_keeps_review_marker():
     item = _item("show", "watching", finished=EARLIER)
     apply_finish_transition(item, "watching", explicit=False, now=NOW)
     assert item.finished_at == EARLIER
+
+
+# --- backfill planning ---
+from app.scripts.backfill_finished_at import plan_backfill  # noqa: E402
+
+GENRE_RESET = datetime(2026, 12, 11, 2, 40, tzinfo=UTC)
+REAL = datetime(2026, 6, 17, 1, 0, tzinfo=UTC)
+
+
+def test_backfill_uses_backup_date_when_already_finished():
+    backup = {"a": ("watched", REAL)}
+    live = [("a", "movie", "watched", GENRE_RESET, None)]
+    assert plan_backfill(backup, live, TZ) == [("a", REAL)]
+
+
+def test_backfill_uses_live_date_when_finished_after_backup():
+    later = datetime(2026, 12, 12, 21, tzinfo=UTC)
+    backup = {"a": ("watching", REAL)}
+    live = [("a", "show", "completed", later, None), ("b", "movie", "watched", later, None)]
+    assert plan_backfill(backup, live, TZ) == [("a", later), ("b", later)]
+
+
+def test_backfill_skips_import_day():
+    imported = datetime(2026, 3, 10, 18, tzinfo=UTC)
+    assert plan_backfill({"a": ("completed", imported)}, [("a", "book", "completed", GENRE_RESET, None)], TZ) == []
+
+
+def test_backfill_skips_vinyl_and_already_set():
+    backup = {"v": ("owned", REAL), "s": ("watched", REAL)}
+    live = [("v", "vinyl", "completed", REAL, None), ("s", "movie", "watched", REAL, REAL),
+            ("w", "movie", "want_to_watch", REAL, None)]
+    assert plan_backfill(backup, live, TZ) == []
