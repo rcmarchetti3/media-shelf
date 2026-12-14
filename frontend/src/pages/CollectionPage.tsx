@@ -7,6 +7,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShelfGrid } from "@/components/ShelfGrid";
+import { DownloadButton } from "@/components/DownloadButton";
+import { useAuth } from "@/lib/auth";
+import { DOWNLOADABLE_TYPES, fetchDownloadStates, type DownloadState } from "@/lib/downloads";
 import {
   Select,
   SelectContent,
@@ -163,6 +166,44 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+
+  // Up Next only: ask Seerr where each movie/show stands. null = no Download buttons.
+  const { isAdmin } = useAuth();
+  const [downloadStates, setDownloadStates] = useState<Record<string, DownloadState> | null>(null);
+
+  useEffect(() => {
+    setDownloadStates(null);
+    if (section !== "up-next" || !isAdmin || isLoading) return;
+    const ids = items.filter((i) => DOWNLOADABLE_TYPES.includes(i.media_type)).map((i) => i.id);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    fetchDownloadStates(ids)
+      .then((res) => {
+        if (!cancelled && res.enabled) setDownloadStates(res.states);
+      })
+      .catch(() => {
+        /* Seerr status is a nice-to-have; Up Next still works without it */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [section, isAdmin, isLoading, items]);
+
+  const renderDownload = (item: CollectionItem, className?: string) => {
+    const state = downloadStates?.[item.id];
+    if (!state) return null;
+    return (
+      <DownloadButton
+        itemId={item.id}
+        title={item.title}
+        state={state}
+        className={className}
+        onRequested={(next) =>
+          setDownloadStates((prev) => (prev ? { ...prev, [item.id]: next } : prev))
+        }
+      />
+    );
+  };
 
   // Scroll restoration: restore after data loads
   useEffect(() => {
@@ -429,7 +470,11 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
       ) : (
         <>
           {viewMode === "grid" ? (
-            <ShelfGrid items={items} onItemClick={saveScroll} />
+            <ShelfGrid
+              items={items}
+              onItemClick={saveScroll}
+              renderAction={downloadStates ? (item) => renderDownload(item) : undefined}
+            />
           ) : (
             /* List / Table view */
             <Card className="overflow-hidden">
@@ -444,6 +489,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
                     <TableHead className="hidden lg:table-cell">Rating</TableHead>
                     <TableHead className="hidden lg:table-cell">Added</TableHead>
                     <TableHead className="hidden xl:table-cell">By</TableHead>
+                    {downloadStates && <TableHead className="w-28"></TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -540,6 +586,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
                           {item.added_by_name || "—"}
                         </Link>
                       </TableCell>
+                      {downloadStates && (
+                        <TableCell className="p-2 text-right">{renderDownload(item)}</TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

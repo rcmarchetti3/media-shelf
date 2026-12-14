@@ -5,6 +5,7 @@ type ShelfGridProps<T extends ShelfEntry> = {
   items: T[];
   onItemClick?: () => void;
   onSelect?: (item: T) => void;
+  renderAction?: (item: T) => React.ReactNode;
 };
 
 function useColumns(containerRef: React.RefObject<HTMLDivElement | null>): number {
@@ -28,7 +29,7 @@ function useColumns(containerRef: React.RefObject<HTMLDivElement | null>): numbe
   return cols;
 }
 
-export function ShelfGrid<T extends ShelfEntry>({ items, onItemClick, onSelect }: ShelfGridProps<T>) {
+export function ShelfGrid<T extends ShelfEntry>({ items, onItemClick, onSelect, renderAction }: ShelfGridProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cols = useColumns(containerRef);
 
@@ -48,6 +49,7 @@ export function ShelfGrid<T extends ShelfEntry>({ items, onItemClick, onSelect }
               item={item}
               onClick={onItemClick}
               onSelect={onSelect && ((entry) => onSelect(entry as T))}
+              action={renderAction?.(item)}
             />
           ))}
         </div>

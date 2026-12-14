@@ -178,6 +178,20 @@
   transition: transform 0.18s ease, filter 0.18s ease;
 }
 
+/* A shelf item with an action: the link carries the cover, the action sits on it */
+.shelf-item-link {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shelf-item-action {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+}
+
 /* Stagger items naturally like a real shelf */
 .shelf-item:nth-child(3n+1) { transform: translateY(2px); }
 .shelf-item:nth-child(3n+2) { transform: translateY(0px); }

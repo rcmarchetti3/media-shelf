@@ -42,9 +42,11 @@ type ShelfItemProps = {
   onClick?: () => void;
   /** When set, the item is a button (e.g. opens a dialog) instead of a link to its detail page. */
   onSelect?: (item: ShelfEntry) => void;
+  /** Extra control pinned to the cover (e.g. Download); rendered outside the link. */
+  action?: React.ReactNode;
 };
 
-export function ShelfItem({ item, onClick, onSelect }: ShelfItemProps) {
+export function ShelfItem({ item, onClick, onSelect, action }: ShelfItemProps) {
   const className = `shelf-item type-${item.media_type} ${getStatusClass(item.status ?? null)}`;
   const contents = (
     <>
@@ -68,6 +70,16 @@ export function ShelfItem({ item, onClick, onSelect }: ShelfItemProps) {
       <button type="button" className={`${className} text-left`} onClick={() => onSelect(item)}>
         {contents}
       </button>
+    );
+  }
+  if (action) {
+    return (
+      <div className={className}>
+        <Link to={`/collection/${item.id}`} className="shelf-item-link" onClick={onClick}>
+          {contents}
+        </Link>
+        <div className="shelf-item-action">{action}</div>
+      </div>
     );
   }
   return (
