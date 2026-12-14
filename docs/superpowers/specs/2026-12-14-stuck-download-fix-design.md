@@ -61,3 +61,24 @@ he (or his wife, same admin account) clicks **Apply**.
 
 ## Left to the builder
 Exact prompt, size caps, endpoint shapes, test coverage, dialog layout.
+
+## Addendum: Claude Code behind the button (approved by Rich, 2026-12-14)
+
+Rich fixes things with Claude Code today, so the Fix button runs Claude Code on his
+subscription instead of the API.
+
+- **Host helper** (outside Docker, runs as Rich, systemd user service): accepts
+  `POST /run` only from MediaShelf's Docker network with a shared secret
+  (`FIX_RUNNER_SECRET`), runs `claude -p` in an empty temp dir with no built-in tools,
+  none of Rich's settings/plugins/MCP servers/hooks, no session persistence, JSON
+  output; returns the final note. It holds the Claude login; it never sees arr keys.
+- **Tools stay in MediaShelf**: an MCP endpoint inside the API serves `arr_get` and
+  `propose_step` to that one run, authorised by a per-job token. All policy/guard rules
+  are unchanged; steps are still stored server-side and only run on Apply.
+- **Switch:** `FIX_PROVIDER=claude_code|api` (default `claude_code`), `FIX_RUNNER_URL`,
+  `FIX_RUNNER_SECRET`. The API path stays.
+- **Errors:** runner unreachable → "The Claude Code helper isn't running on the server";
+  not logged in → "Sign in to Claude Code on the server"; usage limit → say so.
+- **Cost:** none per fix; counts against Rich's subscription usage. No dollar line.
+- First step: a spike proving `claude -p` with `--tools ""`, `--strict-mcp-config`,
+  ignored setting sources, and an HTTP MCP server behaves as described.
