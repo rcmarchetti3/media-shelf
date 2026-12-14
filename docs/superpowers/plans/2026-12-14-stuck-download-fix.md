@@ -46,3 +46,20 @@ Tests: apply runs steps in order and stops at first failure; second apply → 40
 Verify on dev stack: open Fix on a real stuck show (faked Up Next state) up to the proposal screen — **do not Apply** without Rich choosing the item.
 
 ### Task 5: Deploy (Rich's OK) after `ANTHROPIC_API_KEY` is in live `.env`.
+
+---
+
+## Phase 2 — Claude Code behind the button (spec addendum)
+
+Spike (done): `claude -p --tools "" --strict-mcp-config --mcp-config <http server + Authorization header> --allowedTools mcp__mediashelf__… --permission-mode dontAsk --setting-sources "" --no-session-persistence --output-format json` → only the MCP tool exists, header arrives, shell refused, plugins not loaded.
+
+### Task 6: MCP endpoint in the API
+`backend/app/services/stuck_fix/mcp_server.py`: `MCPServer("mediashelf")` with tools `arr_get(service, path, query)` and `propose_step(service, method, path, query, body_json, summary)`, stateless JSON, mounted at `/api/v1/fix-mcp` (endpoint `/api/v1/fix-mcp/mcp`), session manager entered in `main.lifespan`. Auth: `Authorization: Bearer <token>` → `sessions.lookup(token)`; unknown/expired → tool error. Tool bodies reuse `agent._run_tool` logic (refactor to `run_arr_get` / `run_propose_step` taking a session). Tests call the tool functions with a fake context/headers.
+
+### Task 7: Claude Code provider
+`backend/app/services/stuck_fix/claude_code.py`: `async def investigate_with_claude_code(context, arrs, runner=None) -> Investigation`: create session token (secrets.token_urlsafe(32)), register `{arrs, steps, scope}`, POST runner `/run` `{prompt, system, mcp_url, token, timeout}` with `X-Runner-Secret`, map runner errors (unreachable / not_logged_in / usage_limit / timeout) to FixFailed messages, drop session at end. Config: `FIX_PROVIDER`, `FIX_RUNNER_URL`, `FIX_RUNNER_SECRET`, `FIX_MCP_URL`. `jobs` picks provider; `get_claude_ready` → provider readiness.
+
+### Task 8: Host helper
+`scripts/fix-runner/fix_runner.py` (stdlib only) + `fix-runner.service` (systemd --user). Binds 0.0.0.0:8790, accepts only 172.16.0.0/12 clients + matching secret, one run at a time, runs the spike's command in a fresh temp dir with a hard timeout, classifies errors, returns `{ok, result | error}`. Tests: `scripts/fix-runner/test_fix_runner.py` with a fake `claude` executable.
+
+### Task 9: Verify end-to-end on the dev stack (real Claude Code, GoodFellas, no Apply), then deploy with Rich's OK.
