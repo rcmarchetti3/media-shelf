@@ -11,16 +11,19 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from app.config import settings
 from app.models.collection_item import CollectionItem
 from app.services.external.arr import ArrClient, ArrError
-from app.services.stuck_fix.agent import FixFailed, investigate
+from app.services.external.claude import claude_client
+from app.services.stuck_fix import agent, claude_code
+from app.services.stuck_fix.agent import FixFailed
 from app.services.stuck_fix.guard import scope_from_context, vet
 from app.services.stuck_fix.policy import StepRejected
 
 log = logging.getLogger(__name__)
 
 JOB_TTL = timedelta(minutes=30)
-INVESTIGATE_TIMEOUT_SECONDS = 180
+INVESTIGATE_TIMEOUT_SECONDS = 300
 MAX_QUEUE_RECORDS = 25
 # After queuing a command, wait this long for Sonarr/Radarr to say how it went
 COMMAND_WAIT_SECONDS = 30
@@ -44,6 +47,23 @@ class JobNotFound(Exception):
 
 class JobConflict(Exception):
     pass
+
+
+def default_investigator():
+    if settings.FIX_PROVIDER == "api":
+        return agent.investigate
+    return claude_code.investigate_with_claude_code
+
+
+def fix_ready() -> tuple[bool, str | None]:
+    """Is the Fix button usable with the configured provider? (ready, reason if not)"""
+    if settings.FIX_PROVIDER == "api":
+        if claude_client.is_configured:
+            return True, None
+        return False, "Add ANTHROPIC_API_KEY to MediaShelf's .env to use Fix."
+    if claude_code.runner_ready():
+        return True, None
+    return False, "Set FIX_RUNNER_URL and FIX_RUNNER_SECRET to use Fix."
 
 
 def configured_arrs() -> dict[str, ArrClient]:
@@ -132,7 +152,7 @@ async def _command_outcome(arr, payload) -> tuple[bool, str | None]:
     return True, f"Still running in {arr.kind.capitalize()}; check back in a bit."
 
 
-def start_fix(user_id, item: CollectionItem, arrs: dict | None = None, investigate_fn=investigate) -> str:
+def start_fix(user_id, item: CollectionItem, arrs: dict | None = None, investigate_fn=None) -> str:
     _expire()
     job_id = str(uuid.uuid4())
     job = {
@@ -147,7 +167,9 @@ def start_fix(user_id, item: CollectionItem, arrs: dict | None = None, investiga
         "stats": {},
     }
     _jobs[job_id] = job
-    task = asyncio.create_task(_investigate(job, item, arrs or configured_arrs(), investigate_fn))
+    task = asyncio.create_task(
+        _investigate(job, item, arrs or configured_arrs(), investigate_fn or default_investigator())
+    )
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return job_id

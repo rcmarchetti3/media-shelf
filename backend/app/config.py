@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     SONARR_API_KEY: str = ""
     RADARR_URL: str = ""
     RADARR_API_KEY: str = ""
+    # Fix button for stuck downloads: "claude_code" (host helper, Rich's subscription) or "api"
+    FIX_PROVIDER: str = "claude_code"
+    FIX_RUNNER_URL: str = ""
+    FIX_RUNNER_SECRET: str = ""
     # Empty OLLAMA_URL disables AI recommendations
     OLLAMA_URL: str = ""
     OLLAMA_MODEL: str = "gemma3:12b"

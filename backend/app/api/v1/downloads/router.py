@@ -14,7 +14,6 @@ from app.dependencies import require_admin
 from app.models.collection_item import CollectionItem
 from app.models.user import User
 from app.services.external.arr import ArrClient, ArrError, Progress
-from app.services.external.claude import claude_client
 from app.services.external.seerr import SeerrClient, SeerrError
 from app.services.stuck_fix import jobs as stuck_jobs
 
@@ -38,9 +37,9 @@ def get_radarr_client() -> ArrClient:
     return ArrClient(kind="radarr")
 
 
-def get_claude_ready() -> bool:
-    """The Fix button needs a Claude API key (For You keeps its own provider setting)."""
-    return claude_client.is_configured
+def get_fix_ready() -> tuple[bool, str | None]:
+    """Is Fix usable with FIX_PROVIDER (Claude Code helper or API key)?"""
+    return stuck_jobs.fix_ready()
 
 
 async def _queue(client: ArrClient) -> dict[str, Progress]:
@@ -82,9 +81,9 @@ async def download_status(
     seerr: SeerrClient = Depends(get_seerr_client),
     sonarr: ArrClient = Depends(get_sonarr_client),
     radarr: ArrClient = Depends(get_radarr_client),
-    claude_ready: bool = Depends(get_claude_ready),
+    fix_ready: tuple[bool, str | None] = Depends(get_fix_ready),
 ) -> dict:
-    fix_enabled = claude_ready and (sonarr.is_configured or radarr.is_configured)
+    fix_enabled = fix_ready[0] and (sonarr.is_configured or radarr.is_configured)
     if not seerr.is_configured:
         return {"enabled": False, "states": {}, "progress": {}, "fix_enabled": False}
     result = await db.execute(
@@ -152,15 +151,15 @@ async def start_stuck_fix(
     current_user: User = Depends(require_admin),
     sonarr: ArrClient = Depends(get_sonarr_client),
     radarr: ArrClient = Depends(get_radarr_client),
-    claude_ready: bool = Depends(get_claude_ready),
+    fix_ready: tuple[bool, str | None] = Depends(get_fix_ready),
 ) -> dict:
     item = await db.get(CollectionItem, item_id)
     if item is None or item.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Item not found")
     if not _eligible(item, current_user) or not item.external_id:
         raise HTTPException(status_code=422, detail="Only Up Next movies and shows can be fixed.")
-    if not claude_ready:
-        raise HTTPException(status_code=503, detail="Add ANTHROPIC_API_KEY to MediaShelf's .env to use Fix.")
+    if not fix_ready[0]:
+        raise HTTPException(status_code=503, detail=fix_ready[1])
     arr = sonarr if item.media_type == "show" else radarr
     if not arr.is_configured:
         raise HTTPException(status_code=503, detail=f"{arr.kind.capitalize()} isn't set up in MediaShelf.")

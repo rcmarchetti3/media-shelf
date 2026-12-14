@@ -253,3 +253,23 @@ def test_start_apply_runs_in_background_and_finishes():
     finally:
         jobs.configured_arrs = jobs_configured
     assert view["status"] == "applied" and len(arr.sends) == 1
+
+
+def test_provider_switch(monkeypatch):
+    from app.services.stuck_fix import agent, claude_code
+    monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "claude_code")
+    assert jobs.default_investigator() is claude_code.investigate_with_claude_code
+    monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "api")
+    assert jobs.default_investigator() is agent.investigate
+
+
+def test_fix_ready_by_provider(monkeypatch):
+    monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "claude_code")
+    monkeypatch.setattr(jobs.settings, "FIX_RUNNER_URL", "")
+    assert jobs.fix_ready() == (False, "Set FIX_RUNNER_URL and FIX_RUNNER_SECRET to use Fix.")
+    monkeypatch.setattr(jobs.settings, "FIX_RUNNER_URL", "http://172.24.0.1:8790")
+    monkeypatch.setattr(jobs.settings, "FIX_RUNNER_SECRET", "s")
+    assert jobs.fix_ready() == (True, None)
+    monkeypatch.setattr(jobs.settings, "FIX_PROVIDER", "api")
+    monkeypatch.setattr(jobs.settings, "ANTHROPIC_API_KEY", "")
+    assert jobs.fix_ready()[0] is False

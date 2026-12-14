@@ -96,7 +96,7 @@ def _status(items, seerr, sonarr=None, radarr=None):
     return asyncio.run(download_status(
         data, db=StubDB(items), current_user=Admin(), seerr=seerr,
         sonarr=sonarr or FakeArr(configured=False), radarr=radarr or FakeArr(configured=False),
-        claude_ready=False,
+        fix_ready=(False, "off"),
     ))
 
 
@@ -260,12 +260,13 @@ from app.services.stuck_fix import jobs as stuck_jobs  # noqa: E402
 
 
 def _start(item, sonarr=None, radarr=None, claude_ready=True, items=None):
+    fix_ready = (True, None) if claude_ready else (False, "Add ANTHROPIC_API_KEY to MediaShelf's .env to use Fix.")
     sonarr = sonarr or FakeArr(configured=False)
     radarr = radarr or FakeArr(configured=False)
     sonarr.kind, radarr.kind = "sonarr", "radarr"
     return asyncio.run(start_stuck_fix(
         item.id, db=StubDB(items or [item]), current_user=Admin(),
-        sonarr=sonarr, radarr=radarr, claude_ready=claude_ready,
+        sonarr=sonarr, radarr=radarr, fix_ready=fix_ready,
     ))
 
 
@@ -281,12 +282,12 @@ def test_status_reports_fix_enabled():
     data = StatusRequest(item_ids=[movie.id])
     result = asyncio.run(download_status(
         data, db=StubDB([movie]), current_user=Admin(), seerr=FakeSeerr(),
-        sonarr=FakeArr(configured=False), radarr=FakeArr(), claude_ready=True,
+        sonarr=FakeArr(configured=False), radarr=FakeArr(), fix_ready=(True, None),
     ))
     assert result["fix_enabled"] is True
     off = asyncio.run(download_status(
         data, db=StubDB([movie]), current_user=Admin(), seerr=FakeSeerr(),
-        sonarr=FakeArr(configured=False), radarr=FakeArr(), claude_ready=False,
+        sonarr=FakeArr(configured=False), radarr=FakeArr(), fix_ready=(False, "off"),
     ))
     assert off["fix_enabled"] is False
 
