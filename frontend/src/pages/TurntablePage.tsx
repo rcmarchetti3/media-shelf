@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
+import { X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import type { AskJob, Play, TurntableRecord } from "@/lib/types";
@@ -83,6 +84,18 @@ export function TurntablePage() {
       return;
     }
     await tuneshine.show(record.id);
+  };
+
+  const removePlay = async (p: Play) => {
+    try {
+      await apiFetch(`/plays/${p.id}`, { method: "DELETE" });
+      setRecent((list) => list.filter((x) => x.id !== p.id));
+      toast(`Removed ${p.title} from your plays`);
+      loadLists();
+      tuneshine.refresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't remove that play");
+    }
   };
 
   const matches = useMemo(() => {
@@ -208,12 +221,23 @@ export function TurntablePage() {
         {recent.length > 0 ? (
           <ul className="space-y-2">
             {recent.map((p) => (
-              <li key={p.id} className="flex items-baseline justify-between gap-4">
+              <li key={p.id} className="flex items-center justify-between gap-4">
                 <Link to={`/collection/${p.item_id}`} className="min-w-0 truncate hover:text-primary">
                   {p.title}
                   <span className="text-muted-foreground"> · {p.artist}</span>
                 </Link>
-                <span className="shrink-0 text-sm text-muted-foreground">{playedAgo(p.played_at)}</span>
+                <span className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                  {playedAgo(p.played_at)}
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => removePlay(p)}
+                    aria-label={`Remove ${p.title} from recently played`}
+                    title="Remove this play"
+                  >
+                    <X />
+                  </Button>
+                </span>
               </li>
             ))}
           </ul>
