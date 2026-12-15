@@ -4,5 +4,6 @@ from app.models.custom_field import CustomField
 from app.models.recommendation import Recommendation
 from app.models.recommendation_feedback import RecommendationFeedback
 from app.models.play_log import PlayLog
+from app.models.tuneshine_display import TuneshineDisplay
 
-__all__ = ["User", "CollectionItem", "CustomField", "Recommendation", "RecommendationFeedback", "PlayLog"]
+__all__ = ["User", "CollectionItem", "CustomField", "Recommendation", "RecommendationFeedback", "PlayLog", "TuneshineDisplay"]
