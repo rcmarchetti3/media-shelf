@@ -41,6 +41,10 @@ class DiscogsClient(BaseAPIClient):
                         "catalog_number": item.get("catno", ""),
                         "format_details": ", ".join(item.get("format", [])),
                         "country": item.get("country", ""),
+                        # The add form saves only metadata, so the year must live here too.
+                        **({"year": int(item["year"])} if str(item.get("year", "")).isdigit()
+                           and int(item["year"]) > 0 else {}),
+                        **({"master_id": int(item["master_id"])} if item.get("master_id") else {}),
                     },
                 }
             )
@@ -52,6 +56,11 @@ class DiscogsClient(BaseAPIClient):
             "page": pagination.get("page", 1),
             "total_pages": pagination.get("pages", 1),
         }
+
+    async def get_master_year(self, master_id) -> int | None:
+        data = await self.get(f"/masters/{master_id}")
+        year = data.get("year") or 0
+        return int(year) if int(year) > 0 else None
 
     async def get_release(self, release_id: str) -> dict:
         data = await self.get(f"/releases/{release_id}")
@@ -75,6 +84,7 @@ class DiscogsClient(BaseAPIClient):
             "media_type": "vinyl",
             "metadata": {
                 "artists": artists,
+                **({"master_id": int(data["master_id"])} if data.get("master_id") else {}),
                 "year": data.get("year", 0),
                 "genres": data.get("genres", []),
                 "styles": data.get("styles", []),

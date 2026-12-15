@@ -8,6 +8,7 @@ from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
 from app.services.plays import owned_clause
 from app.services.tmdb_genres import fetch_genres, needs_genres
+from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
 
 
@@ -32,6 +33,11 @@ async def create_item(
         genres = await fetch_genres(data.media_type, metadata["tmdb_id"])
         if genres:
             metadata["genres"] = genres
+    # Discogs search gives the pressing's year; use the album's original year (best effort)
+    if needs_original_year(data.media_type, metadata):
+        updated = apply_original_year(metadata, await fetch_original_year(metadata["master_id"]))
+        if updated:
+            metadata = updated
 
     item = CollectionItem(
         user_id=user_id,
