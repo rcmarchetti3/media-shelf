@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     FIX_PROVIDER: str = "claude_code"
     FIX_RUNNER_URL: str = ""
     FIX_RUNNER_SECRET: str = ""
+
+    # Tuneshine album-art display on the LAN, e.g. http://192.168.4.26 ("" = off)
+    TUNESHINE_URL: str = ""
     # Empty OLLAMA_URL disables AI recommendations
     OLLAMA_URL: str = ""
     OLLAMA_MODEL: str = "gemma3:12b"
