@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ApiError } from "@/lib/api";
 import {
   fetchTuneshine,
   showOnTuneshine,
@@ -35,8 +36,9 @@ export function useTuneshine() {
       try {
         const now = await showOnTuneshine(itemId);
         setStatus({ enabled: true, showing: now });
-      } catch {
-        toast("Couldn't reach the Tuneshine");
+      } catch (err) {
+        // The server says why ("This record has no cover"); network trouble gets the generic line
+        toast(err instanceof ApiError ? err.message : "Couldn't reach the Tuneshine");
       }
     },
     [status.enabled]

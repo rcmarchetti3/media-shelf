@@ -21,6 +21,7 @@ MB_URL = "https://musicbrainz.org/ws/2"
 MB_USER_AGENT = "MediaShelf/1.0 (self-hosted)"
 MB_BUDGET_SECONDS = 10
 MB_MIN_SCORE = 90
+DISCOGS_BUDGET_SECONDS = 10
 
 
 def parse_duration(text: str | None) -> int | None:
@@ -55,7 +56,7 @@ async def _discogs_seconds(item: CollectionItem, discogs) -> int | None:
     if discogs is None or not item.external_id or not getattr(discogs, "is_configured", False):
         return None
     try:
-        release = await discogs.get_release(item.external_id)
+        release = await asyncio.wait_for(discogs.get_release(item.external_id), DISCOGS_BUDGET_SECONDS)
     except Exception:  # noqa: BLE001 - an unknown length just falls through
         log.info("Discogs length lookup failed for %s", item.external_id, exc_info=True)
         return None
@@ -117,11 +118,16 @@ async def musicbrainz_seconds(artist: str, album: str, transport: httpx.AsyncBas
         return None
 
 
+def cached_seconds(item: CollectionItem) -> int | None:
+    cached = (item.metadata_ or {}).get("album_seconds")
+    return cached if isinstance(cached, int) and _in_bounds(cached) else None
+
+
 async def album_seconds(item: CollectionItem, discogs=None, mb_lookup=musicbrainz_seconds) -> tuple[int, str]:
     """(seconds, source). Writes a found length onto item.metadata_; caller commits."""
     meta = dict(item.metadata_ or {})
-    cached = meta.get("album_seconds")
-    if isinstance(cached, int) and _in_bounds(cached):
+    cached = cached_seconds(item)
+    if cached is not None:
         return cached, "cached"
 
     found, source = await _discogs_seconds(item, discogs), "discogs"

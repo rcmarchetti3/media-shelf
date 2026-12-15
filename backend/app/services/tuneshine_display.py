@@ -7,22 +7,35 @@ testable without a database: DbStore in the app, MemoryStore in tests.
 import asyncio
 import logging
 import uuid
+import weakref
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session
 from app.models.collection_item import CollectionItem
 from app.models.tuneshine_display import TuneshineDisplay
-from app.services.album_length import album_seconds, artist_and_album
+from app.services.album_length import DEFAULT_SECONDS, album_seconds, artist_and_album, cached_seconds
 from app.services.external.discogs import DiscogsClient
 from app.services.external.tuneshine import TuneshineClient, TuneshineError, cover_webp, fetch_cover
 
 log = logging.getLogger(__name__)
 
 CLEAR_INTERVAL_SECONDS = 30
+
+# One device, so one lock: presses, Stop and the timer take turns, and the
+# last press is the one left on screen with a matching row.
+_locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
+
+
+def _device_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _locks.get(loop)
+    if lock is None:
+        lock = _locks[loop] = asyncio.Lock()
+    return lock
 
 
 @dataclass
@@ -58,6 +71,13 @@ class DbStore:
         await self.db.execute(delete(TuneshineDisplay).where(TuneshineDisplay.id == row.id))
         await self.db.commit()
 
+    async def set_clears_at(self, row_id: uuid.UUID, clears_at: datetime) -> None:
+        """Update the timer if the row is still there; commits (saving a cached length too)."""
+        await self.db.execute(
+            update(TuneshineDisplay).where(TuneshineDisplay.id == row_id).values(clears_at=clears_at)
+        )
+        await self.db.commit()
+
 
 class MemoryStore:
     def __init__(self):
@@ -83,6 +103,12 @@ class MemoryStore:
             del self.rows[row.user_id]
         self.commits += 1
 
+    async def set_clears_at(self, row_id, clears_at):
+        for row in self.rows.values():
+            if row.id == row_id:
+                row.clears_at = clears_at
+        self.commits += 1
+
 
 async def _default_lengths(item: CollectionItem) -> tuple[int, str]:
     return await album_seconds(item, discogs=DiscogsClient())
@@ -98,21 +124,37 @@ async def show_item(
     fetch=fetch_cover,
     convert=cover_webp,
 ) -> Showing:
-    """Put the record on the Tuneshine and start its timer. Nothing is saved on failure."""
+    """Put the record on the Tuneshine and start its timer. Nothing is saved on failure.
+
+    The cover goes up right away on the cached length or the default; a length
+    that has to be looked up adjusts the timer afterwards, if this record is
+    still the one showing.
+    """
     if not item.image_url:
         raise TuneshineError("This record has no cover")
-    webp = convert(await fetch(item.image_url))
-    seconds, _source = await lengths(item)
+    started = now or datetime.now(UTC)
     artist, album = artist_and_album(item)
-    token = f"mediashelf-{uuid.uuid4().hex}"
-    await client.show(
-        webp,
-        {"albumName": album, "artistName": artist, "serviceName": "MediaShelf", "itemId": token},
-    )
-    clears_at = (now or datetime.now(UTC)) + timedelta(seconds=seconds)
-    await store.replace(
-        TuneshineDisplay(id=uuid.uuid4(), user_id=user_id, item_id=item.id, token=token, clears_at=clears_at)
-    )
+    cached = cached_seconds(item)
+    async with _device_lock():
+        webp = await asyncio.to_thread(convert, await fetch(item.image_url))
+        token = f"mediashelf-{uuid.uuid4().hex}"
+        await client.show(
+            webp,
+            {"albumName": album, "artistName": artist, "serviceName": "MediaShelf", "itemId": token},
+        )
+        row = TuneshineDisplay(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            item_id=item.id,
+            token=token,
+            clears_at=started + timedelta(seconds=cached or DEFAULT_SECONDS),
+        )
+        await store.replace(row)
+    clears_at = row.clears_at
+    if cached is None:
+        seconds, _source = await lengths(item)
+        clears_at = started + timedelta(seconds=seconds)
+        await store.set_clears_at(row.id, clears_at)
     return Showing(item_id=item.id, title=item.title, artist=artist, clears_at=clears_at)
 
 
@@ -136,16 +178,18 @@ async def _take_down(store, client, row: TuneshineDisplay) -> None:
 
 
 async def stop(store, user_id: uuid.UUID, client, item_id: uuid.UUID | None = None) -> None:
-    row = await store.get(user_id)
-    if row is None or (item_id is not None and row.item_id != item_id):
-        return
-    await _take_down(store, client, row)
+    async with _device_lock():
+        row = await store.get(user_id)
+        if row is None or (item_id is not None and row.item_id != item_id):
+            return
+        await _take_down(store, client, row)
 
 
 async def clear_due(store, client, now: datetime) -> int:
-    rows = await store.due(now)
-    for row in rows:
-        await _take_down(store, client, row)
+    async with _device_lock():
+        rows = await store.due(now)
+        for row in rows:
+            await _take_down(store, client, row)
     return len(rows)
 
 

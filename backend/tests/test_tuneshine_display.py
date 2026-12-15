@@ -80,7 +80,7 @@ def test_show_item_uploads_and_saves_row():
     assert row.clears_at == NOW + timedelta(minutes=40)
     assert showing.title == "Kind of Blue" and showing.artist == "Miles Davis"
     assert showing.clears_at == row.clears_at
-    assert store.commits == 1
+    assert store.commits == 2  # row saved, then its timer set from the looked-up length
 
 
 def test_show_item_without_cover_saves_nothing():
@@ -153,3 +153,88 @@ def test_stop_device_down_still_drops_row():
     _show(store, FakeClient())
     asyncio.run(stop(store, USER, FakeClient(clear_error=TuneshineError("down"))))
     assert store.rows == {}
+
+
+# --- review fixes ------------------------------------------------------------
+
+
+def _slow_fetch(delay):
+    async def fetch(url):
+        await asyncio.sleep(delay)
+        return b"JPEG"
+
+    return fetch
+
+
+def test_newer_press_wins_when_presses_overlap():
+    store, client = MemoryStore(), FakeClient()
+    first, second = _item(), _item()
+
+    async def run():
+        a = asyncio.create_task(show_item(store, USER, first, client, now=NOW, lengths=_lengths,
+                                          fetch=_slow_fetch(0.05), convert=_convert))
+        await asyncio.sleep(0.01)
+        b = asyncio.create_task(show_item(store, USER, second, client, now=NOW, lengths=_lengths,
+                                          fetch=_slow_fetch(0), convert=_convert))
+        await asyncio.gather(a, b)
+
+    asyncio.run(run())
+    assert store.rows[USER].item_id == second.id
+    assert client.shown[-1][1]["itemId"] == store.rows[USER].token
+
+
+def test_stop_during_a_show_takes_it_down():
+    store, client = MemoryStore(), FakeClient()
+
+    async def run():
+        a = asyncio.create_task(show_item(store, USER, _item(), client, now=NOW, lengths=_lengths,
+                                          fetch=_slow_fetch(0.05), convert=_convert))
+        await asyncio.sleep(0.01)
+        await stop(store, USER, client)
+        await a
+
+    asyncio.run(run())
+    assert store.rows == {}
+    assert client.cleared == [client.shown[0][1]["itemId"]]
+
+
+def test_cover_goes_up_before_the_length_lookup():
+    store, client = MemoryStore(), FakeClient()
+    seen_at_lookup = []
+
+    async def lengths(item):
+        seen_at_lookup.append((len(client.shown), USER in store.rows))
+        return 2400, "musicbrainz"
+
+    showing = asyncio.run(show_item(store, USER, _item(), client, now=NOW, lengths=lengths,
+                                    fetch=_fetch, convert=_convert))
+    assert seen_at_lookup == [(1, True)]
+    assert store.rows[USER].clears_at == NOW + timedelta(minutes=40)
+    assert showing.clears_at == NOW + timedelta(minutes=40)
+
+
+def test_cached_length_needs_no_lookup():
+    store, client = MemoryStore(), FakeClient()
+    item = _item()
+    item.metadata_ = {"artist": "Miles Davis", "album_seconds": 1800}
+
+    async def lengths(item):
+        raise AssertionError("no lookup for a cached length")
+
+    asyncio.run(show_item(store, USER, item, client, now=NOW, lengths=lengths, fetch=_fetch, convert=_convert))
+    assert store.rows[USER].clears_at == NOW + timedelta(minutes=30)
+
+
+def test_late_length_does_not_touch_a_newer_row():
+    store, client = MemoryStore(), FakeClient()
+    newer = _item()
+
+    async def lengths(item):
+        # Someone pressed another (cached) record while this lookup ran
+        newer.metadata_ = {"artist": "X", "album_seconds": 1200}
+        await show_item(store, USER, newer, client, now=NOW, lengths=_lengths, fetch=_fetch, convert=_convert)
+        return 2400, "musicbrainz"
+
+    asyncio.run(show_item(store, USER, _item(), client, now=NOW, lengths=lengths, fetch=_fetch, convert=_convert))
+    assert store.rows[USER].item_id == newer.id
+    assert store.rows[USER].clears_at == NOW + timedelta(minutes=20)

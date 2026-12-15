@@ -203,3 +203,16 @@ def test_musicbrainz_retries_once_when_busy():
 
     assert asyncio.run(musicbrainz_seconds("A", "B", transport=httpx.MockTransport(handler))) == 2400
     assert calls["search"] == 2
+
+
+def test_slow_discogs_is_bounded(monkeypatch):
+    import app.services.album_length as al
+
+    monkeypatch.setattr(al, "DISCOGS_BUDGET_SECONDS", 0.01)
+
+    class Slow(FakeDiscogs):
+        async def get_release(self, release_id):
+            await asyncio.sleep(1)
+
+    item = _item(metadata={"artist": "Miles Davis"}, external_id="1")
+    assert asyncio.run(album_seconds(item, discogs=Slow([]), mb_lookup=_mb(2500))) == (2500, "musicbrainz")
