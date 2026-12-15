@@ -41,6 +41,9 @@ class DiscogsClient(BaseAPIClient):
                         "catalog_number": item.get("catno", ""),
                         "format_details": ", ".join(item.get("format", [])),
                         "country": item.get("country", ""),
+                        # The add form saves only metadata, so the year must live here too.
+                        **({"year": int(item["year"])} if str(item.get("year", "")).isdigit()
+                           and int(item["year"]) > 0 else {}),
                     },
                 }
             )
