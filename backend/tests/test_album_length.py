@@ -175,3 +175,31 @@ def test_musicbrainz_error_is_none():
     assert asyncio.run(musicbrainz_seconds("A", "B", transport=httpx.MockTransport(handler))) is None
     bad = httpx.MockTransport(lambda r: httpx.Response(503, text="busy"))
     assert asyncio.run(musicbrainz_seconds("A", "B", transport=bad)) is None
+
+
+def test_musicbrainz_prefers_earliest_vinyl_release():
+    search = {
+        "releases": [
+            {"id": "deluxe", "score": 100, "date": "2014-10-27", "media": [{"format": '12" Vinyl'}]},
+            {"id": "original", "score": 100, "date": "1973-03-28", "media": [{"format": '12" Vinyl'}]},
+            {"id": "undated", "score": 100, "media": [{"format": '12" Vinyl'}]},
+        ]
+    }
+    transport, seen = _mb_transport(search, _release([2_460_000]))
+    assert asyncio.run(musicbrainz_seconds("Led Zeppelin", "Houses of the Holy", transport=transport)) == 2460
+    assert seen[1].url.path == "/ws/2/release/original"
+
+
+def test_musicbrainz_retries_once_when_busy():
+    calls = {"search": 0}
+
+    def handler(request):
+        if request.url.path == "/ws/2/release":
+            calls["search"] += 1
+            if calls["search"] == 1:
+                return httpx.Response(503, text="slow down")
+            return httpx.Response(200, json={"releases": [{"id": VINYL_ID, "score": 100, "media": [{"format": "Vinyl"}]}]})
+        return httpx.Response(200, json=_release([2_400_000]))
+
+    assert asyncio.run(musicbrainz_seconds("A", "B", transport=httpx.MockTransport(handler))) == 2400
+    assert calls["search"] == 2

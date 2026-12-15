@@ -71,25 +71,38 @@ def _quote(value: str) -> str:
 
 
 def _pick_release(releases: list) -> str | None:
+    """A close match, vinyl first, and the earliest one: the original pressing
+    rather than a deluxe reissue with bonus discs."""
     good = [r for r in releases if isinstance(r, dict) and (r.get("score") or 0) >= MB_MIN_SCORE and r.get("id")]
-    for release in good:
-        if any("Vinyl" in (m.get("format") or "") for m in release.get("media") or []):
-            return release["id"]
-    return good[0]["id"] if good else None
+    vinyl = [r for r in good if any("Vinyl" in (m.get("format") or "") for m in r.get("media") or [])]
+    pool = vinyl or good
+    if not pool:
+        return None
+    # Undated releases sort last; ties keep MusicBrainz's order
+    return min(pool, key=lambda r: str(r.get("date") or "9999"))["id"]
+
+
+async def _get(client: httpx.AsyncClient, path: str, params: dict, pause: float) -> httpx.Response:
+    """GET with one retry when MusicBrainz says it's busy (503 = over its rate limit)."""
+    response = await client.get(path, params=params)
+    if response.status_code == 503:
+        await asyncio.sleep(pause)
+        response = await client.get(path, params=params)
+    response.raise_for_status()
+    return response
 
 
 async def _musicbrainz(artist: str, album: str, transport) -> int | None:
     headers = {"User-Agent": MB_USER_AGENT, "Accept": "application/json"}
     async with httpx.AsyncClient(base_url=MB_URL, headers=headers, timeout=MB_BUDGET_SECONDS, transport=transport) as client:
+        pause = 0 if transport else 1  # MusicBrainz asks for 1 request a second
         query = f"release:{_quote(album)} AND artist:{_quote(artist)}"
-        search = await client.get("/release", params={"query": query, "fmt": "json", "limit": 10})
-        search.raise_for_status()
+        search = await _get(client, "/release", {"query": query, "fmt": "json", "limit": 25}, pause)
         release_id = _pick_release(search.json().get("releases") or [])
         if release_id is None:
             return None
-        await asyncio.sleep(0 if transport else 1)  # MusicBrainz asks for 1 request a second
-        release = await client.get(f"/release/{release_id}", params={"inc": "recordings", "fmt": "json"})
-        release.raise_for_status()
+        await asyncio.sleep(pause)
+        release = await _get(client, f"/release/{release_id}", {"inc": "recordings", "fmt": "json"}, pause)
     lengths = [t.get("length") for m in release.json().get("media") or [] for t in m.get("tracks") or []]
     if not lengths or any(not isinstance(n, int) or n <= 0 for n in lengths):
         return None
