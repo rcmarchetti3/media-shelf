@@ -137,6 +137,16 @@ When Sonarr or Radarr can't finish a download, Up Next shows **Stuck · Fix**. C
 
 By default this runs **Claude Code on the host** with your Claude subscription (`FIX_PROVIDER=claude_code`): install the helper in `scripts/fix-runner/` (see the comments in `mediashelf-fix-runner.service`) and set `FIX_RUNNER_URL` / `FIX_RUNNER_SECRET`. Set `FIX_PROVIDER=api` and `ANTHROPIC_API_KEY` to use the Claude API instead.
 
+## Tuneshine (optional)
+
+If you have a [Tuneshine](https://www.tuneshine.rocks) on your network (firmware 2.3.0 or later), **Playing this** on a record also puts its cover on the Tuneshine. It comes off by itself when the album would be over: the length comes from Discogs (when the record is linked and every track is timed) or MusicBrainz, and is 45 minutes when neither knows. A found length is saved on the record. The Turntable page shows what's up and how long is left, with a **Stop** button; undoing a play also takes it down. MediaShelf only removes a cover it put there.
+
+```env
+TUNESHINE_URL=http://<tuneshine IP>
+```
+
+MediaShelf only uses the device's `GET /state`, `POST /image` and `DELETE /image`. The device API has no password, so keep it on a trusted network.
+
 ## Quick Start
 
 ### Prerequisites
