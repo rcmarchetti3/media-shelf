@@ -1,27 +1,37 @@
-"""One-off: fill metadata.year for vinyl added from search, which dropped the Discogs year.
-Looks each record up on Discogs by its release id. Dry run unless --apply.
+"""One-off: give every vinyl record the album's original release year (Discogs master),
+keeping the pressing's year as pressed_year. Records added from search had no year at
+all; imported ones had the pressing's year. Dry run unless --apply.
 
     docker compose exec api python -m app.scripts.backfill_vinyl_year [--apply]
+
+Discogs allows about one request a second, so this takes a few minutes.
 """
 
 import argparse
 import asyncio
+from collections import Counter
 
 from sqlalchemy import select, update
 
 from app.database import async_session
 from app.models.collection_item import CollectionItem
 from app.services.external.discogs import DiscogsClient
+from app.services.vinyl_year import apply_original_year
 
 
-def needs_year(meta: dict) -> bool:
-    return not meta.get("year")
-
-
-def with_year(meta: dict, year) -> dict | None:
-    if not year or int(year) <= 0:
-        return None
-    return {**meta, "year": int(year)}
+def plan_item(meta: dict, release_meta: dict | None, master_year: int | None) -> tuple[str, dict | None]:
+    """What to write for one record: (outcome, new metadata or None)."""
+    meta = dict(meta)
+    if release_meta and release_meta.get("master_id"):
+        meta.setdefault("master_id", release_meta["master_id"])
+    pressed = (release_meta or {}).get("year")
+    filled = not meta.get("year") and pressed and int(pressed) > 0
+    if filled:
+        meta["year"] = int(pressed)
+    if master_year:
+        return "original", apply_original_year(meta, master_year)
+    # No master on Discogs: the pressing's year is the best there is
+    return ("pressing", meta) if filled else ("unchanged", None)
 
 
 async def main(apply: bool) -> None:
@@ -36,23 +46,33 @@ async def main(apply: bool) -> None:
                 .where(CollectionItem.media_type == "vinyl")
             )
         ).all()
-        todo = [r for r in rows if needs_year(r[3] or {})]
-        updates, missing = [], []
+        todo = [r for r in rows if (r[3] or {}).get("year_source") != "master"]
+        updates, outcomes, problems = [], Counter(), []
         for item_id, title, ext_id, meta in todo:
+            meta = meta or {}
+            release_meta, master_year = None, None
             try:
-                release = await client.get_release(ext_id)
-                new = with_year(meta or {}, release["metadata"].get("year"))
+                master_id = meta.get("master_id")
+                if not master_id or not meta.get("year"):
+                    if not ext_id:
+                        raise ValueError("no Discogs id")
+                    release_meta = (await client.get_release(ext_id))["metadata"]
+                    master_id = master_id or release_meta.get("master_id")
+                if master_id:
+                    master_year = await client.get_master_year(master_id)
             except Exception as e:  # noqa: BLE001 - report and carry on
-                print(f"  lookup failed: {title} ({ext_id}): {e}")
-                new = None
-            if new is None:
-                missing.append(title)
-            else:
+                problems.append(f"{title}: {e}".splitlines()[0])
+            outcome, new = plan_item(meta, release_meta, master_year)
+            outcomes[outcome] += 1
+            if new is not None and new != meta:
                 updates.append((item_id, new))
-                print(f"{new['year']}  {title}")
-        print(f"{len(updates)} of {len(todo)} records get a year")
-        for t in missing:
-            print(f"  no year on Discogs: {t}")
+                old = meta.get("year") or "-"
+                print(f"{str(old):>5} -> {new['year']}  {title}")
+        print(f"{len(updates)} of {len(todo)} records change "
+              f"(original year {outcomes['original']}, pressing year only {outcomes['pressing']}, "
+              f"unchanged {outcomes['unchanged']})")
+        for p in problems:
+            print(f"  lookup failed: {p}")
         if not apply:
             print("dry run: nothing written (use --apply)")
             return

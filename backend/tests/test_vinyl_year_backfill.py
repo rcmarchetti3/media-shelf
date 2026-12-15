@@ -1,19 +1,21 @@
-from app.scripts.backfill_vinyl_year import needs_year, with_year
+from app.scripts.backfill_vinyl_year import plan_item
 
 
-def test_needs_year_only_when_missing_or_zero():
-    assert needs_year({})
-    assert needs_year({"year": 0})
-    assert needs_year({"year": ""})
-    assert not needs_year({"year": 1984})
+def test_imported_record_gets_original_year_and_keeps_pressing():
+    outcome, new = plan_item({"year": 2009, "decade": "2000s"}, {"master_id": 9, "year": 2009}, 1989)
+    assert outcome == "original"
+    assert new == {"year": 1989, "pressed_year": 2009, "decade": "1980s", "master_id": 9, "year_source": "master"}
 
 
-def test_with_year_adds_year_and_keeps_everything_else():
-    meta = {"label": "Tamla", "genres": ["Soul"]}
-    assert with_year(meta, 1971) == {"label": "Tamla", "genres": ["Soul"], "year": 1971}
-    assert meta == {"label": "Tamla", "genres": ["Soul"]}
+def test_record_with_no_year_gets_original_year():
+    outcome, new = plan_item({"label": "X"}, {"master_id": 9, "year": 2012}, 1995)
+    assert outcome == "original" and new["year"] == 1995 and new["pressed_year"] == 2012
 
 
-def test_with_year_ignores_missing_discogs_year():
-    assert with_year({"label": "X"}, 0) is None
-    assert with_year({"label": "X"}, None) is None
+def test_no_master_falls_back_to_pressing_year_only_when_missing():
+    assert plan_item({"label": "X"}, {"year": 1984}, None) == ("pressing", {"label": "X", "year": 1984})
+    assert plan_item({"year": 1984}, {"year": 1984}, None) == ("unchanged", None)
+
+
+def test_failed_lookup_changes_nothing():
+    assert plan_item({"label": "X"}, None, None) == ("unchanged", None)
