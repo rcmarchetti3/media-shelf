@@ -26,6 +26,8 @@ def apply_original_year(metadata: dict, year) -> dict | None:
     year = int(year)
     out = dict(metadata)
     pressed = out.get("year")
+    if pressed and str(pressed).isdigit() and int(pressed) < year:
+        return None  # an album can't come out after a pressing of it: wrong Discogs entry
     if pressed and str(pressed).isdigit() and int(pressed) != year:
         out["pressed_year"] = int(pressed)
     out["year"] = year

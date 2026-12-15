@@ -89,3 +89,8 @@ def test_get_release_carries_master_id():
 
     client.get = fake_get
     assert asyncio.run(client.get_release("1"))["metadata"]["master_id"] == 9
+
+
+def test_original_year_never_later_than_the_pressing():
+    # A later "original" means the record points at the wrong Discogs entry: leave it alone
+    assert apply_original_year({"year": 1968, "master_id": 9}, 2000) is None

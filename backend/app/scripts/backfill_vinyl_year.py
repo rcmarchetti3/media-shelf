@@ -34,7 +34,10 @@ def plan_item(meta: dict, release_meta: dict | None, master_year: int | None) ->
     if filled:
         meta["year"] = int(pressed)
     if master_year:
-        return "original", apply_original_year(meta, master_year)
+        new = apply_original_year(meta, master_year)
+        if new is not None:
+            return "original", new
+        return ("pressing", meta) if filled else ("skipped", None)
     # No master on Discogs: the pressing's year is the best there is
     return ("pressing", meta) if filled else ("unchanged", None)
 
@@ -76,7 +79,7 @@ async def main(apply: bool) -> None:
                 print(f"{str(old):>5} -> {new['year']}  {title}")
         print(f"{len(updates)} of {len(todo)} records change "
               f"(original year {outcomes['original']}, pressing year only {outcomes['pressing']}, "
-              f"unchanged {outcomes['unchanged']})")
+              f"unchanged {outcomes['unchanged']}, skipped as later than the pressing {outcomes['skipped']})")
         for p in problems:
             print(f"  lookup failed: {p}")
         if not apply:
