@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime
 
@@ -13,6 +14,11 @@ from app.models.play_log import PlayLog
 from app.models.user import User
 from app.services.plays import is_owned_vinyl
 from app.services.recommendations import _creator
+from app.api.v1.tuneshine.router import get_tuneshine_client, get_tuneshine_store
+from app.services.external.tuneshine import TuneshineClient
+from app.services.tuneshine_display import stop as stop_tuneshine
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -64,12 +70,21 @@ async def undo_play(
     play_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    store=Depends(get_tuneshine_store),
+    tuneshine: TuneshineClient = Depends(get_tuneshine_client),
 ):
     play = await db.get(PlayLog, play_id)
     if play is None or play.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Play not found")
+    item_id = play.item_id
     await db.delete(play)
     await db.commit()
+    # An undone play shouldn't leave its record on the Tuneshine
+    if tuneshine.is_configured:
+        try:
+            await stop_tuneshine(store, current_user.id, tuneshine, item_id=item_id)
+        except Exception:  # noqa: BLE001 - the undo already succeeded
+            log.warning("Couldn't clear the Tuneshine after undoing a play", exc_info=True)
 
 
 @router.get("", response_model=list[PlayResponse])

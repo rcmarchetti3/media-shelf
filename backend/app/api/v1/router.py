@@ -5,6 +5,7 @@ from app.api.v1.collection.router import router as collection_router
 from app.api.v1.custom_fields.router import router as custom_fields_router
 from app.api.v1.downloads.router import router as downloads_router
 from app.api.v1.plays.router import router as plays_router
+from app.api.v1.tuneshine.router import router as tuneshine_router
 from app.api.v1.recommendations.router import router as recommendations_router
 from app.api.v1.search.router import router as search_router
 from app.api.v1.turntable.router import router as turntable_router
@@ -20,6 +21,7 @@ api_v1_router.include_router(recommendations_router, prefix="/recommendations", 
 api_v1_router.include_router(search_router, prefix="/search", tags=["search"])
 api_v1_router.include_router(downloads_router, prefix="/downloads", tags=["downloads"])
 api_v1_router.include_router(plays_router, prefix="/plays", tags=["plays"])
+api_v1_router.include_router(tuneshine_router, prefix="/tuneshine", tags=["tuneshine"])
 api_v1_router.include_router(turntable_router, prefix="/turntable", tags=["turntable"])
 api_v1_router.include_router(users_router, prefix="/users", tags=["users"])
 api_v1_router.include_router(year_router, prefix="/year", tags=["year"])

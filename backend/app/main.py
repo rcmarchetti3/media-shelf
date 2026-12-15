@@ -10,15 +10,18 @@ from app.config import settings
 from app.database import async_session
 from app.services.recommendation_store import refresh_loop
 from app.services.stuck_fix.mcp_server import fix_mcp, fix_mcp_app
+from app.services.tuneshine_display import clear_loop
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(refresh_loop())
+    tuneshine_task = asyncio.create_task(clear_loop())
     # The mounted MCP app's own lifespan never runs, so the host app starts its session manager
     async with fix_mcp.session_manager.run():
         yield
     task.cancel()
+    tuneshine_task.cancel()
 
 
 app = FastAPI(title="MediaShelf", version="1.0.0", lifespan=lifespan)
