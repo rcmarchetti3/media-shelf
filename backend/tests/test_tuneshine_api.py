@@ -147,3 +147,18 @@ def test_undo_play_survives_tuneshine_failure():
 
     asyncio.run(plays_router.undo_play(play.id, db=db, current_user=Me(), store=Broken(), tuneshine=Client()))
     assert db.deleted == [play]
+
+
+def test_remove_play_deletes_it():
+    play = PlayLog(id=uuid.uuid4(), user_id=USER, item_id=uuid.uuid4())
+    db = PlayDB(play)
+    asyncio.run(plays_router.undo_play(play.id, db=db, current_user=Me(), store=MemoryStore(), tuneshine=Client(False)))
+    assert db.deleted == [play]
+
+
+def test_remove_someone_elses_play_is_404():
+    play = PlayLog(id=uuid.uuid4(), user_id=uuid.uuid4(), item_id=uuid.uuid4())
+    db = PlayDB(play)
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(plays_router.undo_play(play.id, db=db, current_user=Me(), store=MemoryStore(), tuneshine=Client(False)))
+    assert e.value.status_code == 404 and db.deleted == []
