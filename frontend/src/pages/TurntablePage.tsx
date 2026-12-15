@@ -7,6 +7,8 @@ import type { AskJob, Play, TurntableRecord } from "@/lib/types";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useTuneshine } from "@/hooks/useTuneshine";
+import { minutesLeft } from "@/lib/tuneshine";
 
 const POLL_MS = 2000;
 const MAX_MATCHES = 8;
@@ -22,6 +24,7 @@ export function TurntablePage() {
   const [records, setRecords] = useState<TurntableRecord[]>([]);
   const [recent, setRecent] = useState<Play[]>([]);
   const [query, setQuery] = useState("");
+  const tuneshine = useTuneshine();
 
   const loadLists = useCallback(() => {
     apiFetch<TurntableRecord[]>("/turntable/records").then(setRecords).catch(() => {});
@@ -71,10 +74,15 @@ export function TurntablePage() {
       const logged = await logPlay(record.id);
       setQuery("");
       loadLists();
-      undoablePlayToast(logged, loadLists);
+      undoablePlayToast(logged, () => {
+        loadLists();
+        tuneshine.refresh();
+      });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't log that play");
+      return;
     }
+    await tuneshine.show(record.id);
   };
 
   const matches = useMemo(() => {
@@ -149,6 +157,18 @@ export function TurntablePage() {
 
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Now playing</h2>
+        {tuneshine.showing && (
+          <div className="flex items-center justify-between gap-4 text-sm">
+            <p className="min-w-0 truncate text-muted-foreground">
+              On the Tuneshine:{" "}
+              <span className="font-medium text-foreground">{tuneshine.showing.title}</span>
+              {" · "}clears in {minutesLeft(tuneshine.showing.clears_at)} min
+            </p>
+            <Button variant="outline" size="sm" onClick={tuneshine.stop}>
+              Stop
+            </Button>
+          </div>
+        )}
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}

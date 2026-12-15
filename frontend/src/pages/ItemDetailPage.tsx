@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import type { CollectionItem, SearchResult, SearchResponse } from "@/lib/types";
 import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
+import { useTuneshine } from "@/hooks/useTuneshine";
 import { RawgCredit } from "@/components/RawgCredit";
 import { DownloadButton } from "@/components/DownloadButton";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
@@ -184,6 +185,8 @@ export function ItemDetailPage() {
   // Dynamic page title
   usePageTitle(item ? item.title : undefined);
 
+  const tuneshine = useTuneshine();
+
   // After logging or undoing a play, update just the play fields
   const refreshPlays = useCallback(() => {
     if (!id) return;
@@ -202,7 +205,9 @@ export function ItemDetailPage() {
       undoablePlayToast(play, refreshPlays);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't log that play");
+      return;
     }
+    await tuneshine.show(id);
   };
 
   const syncFromItem = useCallback((data: CollectionItem) => {
