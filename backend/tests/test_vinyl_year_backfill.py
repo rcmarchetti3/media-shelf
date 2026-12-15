@@ -19,3 +19,10 @@ def test_no_master_falls_back_to_pressing_year_only_when_missing():
 
 def test_failed_lookup_changes_nothing():
     assert plan_item({"label": "X"}, None, None) == ("unchanged", None)
+
+
+def test_discogs_id_falls_back_to_metadata():
+    from app.scripts.backfill_vinyl_year import discogs_id
+    assert discogs_id("5", {"external_id": "7"}) == "5"
+    assert discogs_id(None, {"external_id": "7"}) == "7"
+    assert discogs_id(None, {}) is None

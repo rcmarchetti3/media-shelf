@@ -19,6 +19,11 @@ from app.services.external.discogs import DiscogsClient
 from app.services.vinyl_year import apply_original_year
 
 
+def discogs_id(external_id: str | None, meta: dict) -> str | None:
+    """Records from the March import keep their Discogs release id in metadata."""
+    return external_id or (str(meta["external_id"]) if meta.get("external_id") else None)
+
+
 def plan_item(meta: dict, release_meta: dict | None, master_year: int | None) -> tuple[str, dict | None]:
     """What to write for one record: (outcome, new metadata or None)."""
     meta = dict(meta)
@@ -54,9 +59,10 @@ async def main(apply: bool) -> None:
             try:
                 master_id = meta.get("master_id")
                 if not master_id or not meta.get("year"):
-                    if not ext_id:
+                    release_id = discogs_id(ext_id, meta)
+                    if not release_id:
                         raise ValueError("no Discogs id")
-                    release_meta = (await client.get_release(ext_id))["metadata"]
+                    release_meta = (await client.get_release(release_id))["metadata"]
                     master_id = master_id or release_meta.get("master_id")
                 if master_id:
                     master_year = await client.get_master_year(master_id)
