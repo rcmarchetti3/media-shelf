@@ -2,8 +2,12 @@
 
 Albums are keyed by MusicBrainz release-group ID (Lidarr's `foreignAlbumId`).
 Adding one album never monitors the rest of the artist's catalogue: the artist is
-added with monitor "none", and an explicit AlbumSearch grabs just this album
-(a user-invoked search ignores monitoring, so it works either way).
+added with monitor "none", and an explicit AlbumSearch grabs just this album.
+
+That search ignores monitoring, but Lidarr only keeps looking later (RSS, missing
+searches) for an album that is monitored AND whose artist is monitored. Lidarr's
+monitor "none" add option unmonitors every album of a new artist, the requested one
+included, and leaves the artist unmonitored, so after adding we monitor both again.
 """
 
 import json
@@ -151,6 +155,18 @@ class LidarrClient:
             metadata_id = _pick(await self._call("GET", "/metadataprofile") or [], self.metadata_profile, "metadata profile")["id"]
         return {"rootFolderPath": root["path"], "qualityProfileId": quality_id, "metadataProfileId": metadata_id}
 
+    async def _monitor(self, album: dict) -> None:
+        """Monitor this album and its artist; leave the artist's other albums alone."""
+        if not album.get("monitored"):
+            await self._call("PUT", "/album/monitor", body={"albumIds": [album["id"]], "monitored": True})
+        artist_id = album.get("artistId") or (album.get("artist") or {}).get("id")
+        if not artist_id:
+            return
+        artist = await self._call("GET", f"/artist/{artist_id}")
+        if isinstance(artist, dict) and not artist.get("monitored"):
+            # monitorNewItems stays as it is ("none" for artists added here)
+            await self._call("PUT", f"/artist/{artist_id}", body={**artist, "monitored": True})
+
     async def request(self, mbid: str) -> AlbumState:
         """Make sure Lidarr has the album monitored and is searching for it."""
         existing = await self.library_album(mbid)
@@ -158,8 +174,7 @@ class LidarrClient:
             state = library_state(existing)
             if state == "available":
                 return state
-            if not existing.get("monitored"):
-                await self._call("PUT", "/album/monitor", body={"albumIds": [existing["id"]], "monitored": True})
+            await self._monitor(existing)
             await self._search(existing["id"])
             return "requested"
 
@@ -181,5 +196,9 @@ class LidarrClient:
         added = await self._call("POST", "/album", body=body)
         if not isinstance(added, dict) or not added.get("id"):
             raise LidarrError("Lidarr didn't add the album")
+        # Read it back: the add reply can still say monitored when the artist's
+        # monitor "none" option has already unmonitored it
+        stored = await self._call("GET", f"/album/{added['id']}")
+        await self._monitor(stored if isinstance(stored, dict) and stored.get("id") else {**added, "monitored": False})
         await self._search(added["id"])
         return "requested"

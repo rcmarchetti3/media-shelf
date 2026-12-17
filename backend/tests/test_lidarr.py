@@ -19,7 +19,7 @@ MBID = "b5b4bb4b-8ba5-3acf-88cb-4cae2699d8da"
 class FakeLidarr:
     """Answers like Lidarr's v1 API and records every call."""
 
-    def __init__(self, library=None, lookup=None, queue=None, roots=None, fail=None):
+    def __init__(self, library=None, lookup=None, queue=None, roots=None, fail=None, artists=None):
         self.library = library or []
         self.lookup = lookup if lookup is not None else []
         self.queue = queue or []
@@ -27,6 +27,8 @@ class FakeLidarr:
             {"path": "/data/media/music", "defaultQualityProfileId": 2, "defaultMetadataProfileId": 1}
         ]
         self.fail = fail
+        self.artists = artists or {}  # id -> artist
+        self.stored = {}  # albums added through POST /album, as Lidarr keeps them
         self.calls = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -50,7 +52,26 @@ class FakeLidarr:
         if path == "/metadataprofile":
             return httpx.Response(200, json=[{"id": 1, "name": "Standard"}])
         if request.method == "POST" and path == "/album":
+            artist = body["artist"]
+            if not artist.get("id"):
+                # Like Lidarr: a new artist added with monitor "none" ends up unmonitored,
+                # and so do all its albums, the posted one included
+                artist = {**artist, "id": 50, "monitored": False}
+                self.artists[50] = artist
+                self.stored[77] = {**body, "id": 77, "artistId": 50, "monitored": False}
+            else:
+                self.stored[77] = {**body, "id": 77, "artistId": artist["id"]}
             return httpx.Response(201, json={**body, "id": 77})
+        if request.method == "GET" and path.startswith("/album/") and path[7:].isdigit():
+            album = self.stored.get(int(path[7:]))
+            return httpx.Response(200, json=album) if album else httpx.Response(404)
+        if path.startswith("/artist/"):
+            artist_id = int(path[8:])
+            if artist_id not in self.artists:
+                return httpx.Response(404)
+            if request.method == "PUT":
+                self.artists[artist_id] = body
+            return httpx.Response(200 if request.method == "GET" else 202, json=self.artists[artist_id])
         if path in ("/command", "/album/monitor"):
             return httpx.Response(201, json={})
         return httpx.Response(404)
@@ -101,6 +122,37 @@ def test_request_adds_new_artist_monitoring_only_this_album():
     assert ("POST", "/command", {}, {"name": "AlbumSearch", "albumIds": [77]}) in fake.calls
 
 
+def test_request_new_artist_remonitors_album_and_artist():
+    """Lidarr's monitor "none" unmonitors the requested album too; we must undo that
+    so Lidarr keeps looking if nothing turns up on the first search."""
+    fake = FakeLidarr(lookup=[_lookup_album()])
+    asyncio.run(fake.client().request(MBID))
+    assert ("PUT", "/album/monitor", {}, {"albumIds": [77], "monitored": True}) in fake.calls
+    assert fake.artists[50]["monitored"] is True
+    # only this album: never the artist's whole catalogue
+    assert fake.artists[50]["addOptions"] == {"monitor": "none", "searchForMissingAlbums": False}
+    assert fake.artists[50]["monitorNewItems"] == "none"
+    monitor = [i for i, c in enumerate(fake.calls) if c[1] in ("/album/monitor", "/artist/50") and c[0] == "PUT"]
+    search = next(i for i, c in enumerate(fake.calls) if c[1] == "/command")
+    assert monitor and max(monitor) < search
+
+
+def test_request_existing_artist_monitored_album_needs_no_changes():
+    fake = FakeLidarr(lookup=[_lookup_album(artist_id=5)], artists={5: {"id": 5, "monitored": True}})
+    asyncio.run(fake.client().request(MBID))
+    assert not any(c[0] == "PUT" for c in fake.calls)
+
+
+def test_request_existing_album_monitors_unmonitored_artist():
+    fake = FakeLidarr(
+        library=[{"id": 9, "artistId": 5, "foreignAlbumId": MBID, "monitored": True, "statistics": {}}],
+        artists={5: {"id": 5, "monitored": False, "monitorNewItems": "none"}},
+    )
+    asyncio.run(fake.client().request(MBID))
+    assert ("PUT", "/artist/5", {}, {"id": 5, "monitored": True, "monitorNewItems": "none"}) in fake.calls
+    assert not any(c[1] == "/album/monitor" for c in fake.calls)
+
+
 def test_request_uses_named_quality_profile():
     fake = FakeLidarr(lookup=[_lookup_album()])
     asyncio.run(fake.client(quality_profile="Lossless").request(MBID))
@@ -116,7 +168,7 @@ def test_request_rejects_unknown_root_folder():
 
 
 def test_request_keeps_existing_artist_settings():
-    fake = FakeLidarr(lookup=[_lookup_album(artist_id=5)])
+    fake = FakeLidarr(lookup=[_lookup_album(artist_id=5)], artists={5: {"id": 5, "monitored": True}})
     asyncio.run(fake.client().request(MBID))
     body = next(c for c in fake.calls if c[0] == "POST" and c[1] == "/album")[3]
     assert body["artist"] == {"artistName": "Linkin Park", "foreignArtistId": "f59c", "id": 5}
