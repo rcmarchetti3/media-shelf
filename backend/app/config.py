@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     RADARR_URL: str = ""
     RADARR_API_KEY: str = ""
     # Fix button for stuck downloads: "claude_code" (host helper, Rich's subscription) or "api"
+    # Vinyl -> digital copy: Lidarr adds the album and SABnzbd downloads it ("" = off)
+    LIDARR_URL: str = ""
+    LIDARR_API_KEY: str = ""
+    # Optional: names in Lidarr; empty = the root folder's defaults, else the first one
+    LIDARR_ROOT_FOLDER: str = ""
+    LIDARR_QUALITY_PROFILE: str = ""
+    LIDARR_METADATA_PROFILE: str = ""
     FIX_PROVIDER: str = "claude_code"
     FIX_RUNNER_URL: str = ""
     FIX_RUNNER_SECRET: str = ""

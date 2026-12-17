@@ -31,6 +31,8 @@ import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import { useTuneshine } from "@/hooks/useTuneshine";
 import { RawgCredit } from "@/components/RawgCredit";
 import { DownloadButton } from "@/components/DownloadButton";
+import { DigitalCopyButton } from "@/components/DigitalCopyButton";
+import { DIGITAL_COPY_KEYS } from "@/lib/digitalCopies";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
 import { useAuth } from "@/lib/auth";
 import { getStatusClass } from "@/components/ShelfItem";
@@ -196,6 +198,12 @@ export function ItemDetailPage() {
       )
       .catch(() => {});
   }, [id]);
+
+  // A first MusicBrainz match is saved on the record; keep it so a later Edit + Save doesn't drop it
+  const handleCopyMatched = useCallback((albumId: string) => {
+    setItem((prev) => prev && { ...prev, metadata: { ...prev.metadata, musicbrainz_album_id: albumId } });
+    setMetaValues((prev) => ({ ...prev, musicbrainz_album_id: albumId }));
+  }, []);
 
   const handlePlay = async () => {
     if (!id) return;
@@ -476,7 +484,9 @@ export function ItemDetailPage() {
   const watchedSeasons = readSeasons(metadata.seasons_watched);
   // The overview leads the details panel as prose, so it skips the field grid
   const overview = typeof metadata.overview === "string" ? metadata.overview : "";
-  const detailKeys = metaKeys.filter((k) => k !== "overview" && formatValue(metadata[k]).trim() !== "");
+  const detailKeys = metaKeys.filter(
+    (k) => k !== "overview" && !DIGITAL_COPY_KEYS.includes(k) && formatValue(metadata[k]).trim() !== ""
+  );
   const hasDetails = overview || detailKeys.length > 0 || item.notes || (item.tags?.length ?? 0) > 0;
   const onShelfVinyl = item.media_type === "vinyl" && !WANT_STATUSES.includes(item.status ?? "");
   const playCount = item.play_count ?? 0;
@@ -580,6 +590,7 @@ export function ItemDetailPage() {
                 <button type="button" className="glass-pill glass-pill-action" onClick={handlePlay}>
                   Playing this
                 </button>
+                {isAdmin && <DigitalCopyButton itemId={item.id} title={item.title} onMatched={handleCopyMatched} />}
                 <span className="hero-meta">
                   {playCount > 0 && item.last_played_at
                     ? `Last played ${playedAgo(item.last_played_at)} · Played ${playCount} ${playCount === 1 ? "time" : "times"}`

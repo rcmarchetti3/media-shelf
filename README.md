@@ -137,6 +137,20 @@ When Sonarr or Radarr can't finish a download, Up Next shows **Stuck · Fix**. C
 
 By default this runs **Claude Code on the host** with your Claude subscription (`FIX_PROVIDER=claude_code`): install the helper in `scripts/fix-runner/` (see the comments in `mediashelf-fix-runner.service`) and set `FIX_RUNNER_URL` / `FIX_RUNNER_SECRET`. Set `FIX_PROVIDER=api` and `ANTHROPIC_API_KEY` to use the Claude API instead.
 
+## Digital copies of records via Lidarr (optional)
+
+If you run [Lidarr](https://lidarr.audio), records on your shelf get a **Get digital copy** button (admin accounts only). MediaShelf finds the album on MusicBrainz (through its link to the Discogs master or release, else an artist + title search that only accepts a near-certain match) and saves the match on the record. It then adds just that album to Lidarr, without monitoring the rest of the artist's catalogue, and starts a search. The button then shows *Requested*, *Downloading*, *Stuck* or *Digital copy*.
+
+A record that doesn't match says so. Open **Edit**, add a field named `musicbrainz_album_id` holding the album's MusicBrainz release-group ID, save, and press the button again. Editing that field also fixes a wrong match.
+
+```env
+LIDARR_URL=http://<lidarr-host>:8686
+LIDARR_API_KEY=<Lidarr → Settings → General → API Key>
+# Optional, names as they appear in Lidarr (blank = the root folder's defaults)
+LIDARR_ROOT_FOLDER=/data/media/music
+LIDARR_QUALITY_PROFILE=Lossless
+```
+
 ## Tuneshine (optional)
 
 If you have a [Tuneshine](https://www.tuneshine.rocks) on your network (firmware 2.3.0 or later), **Playing this** on a record also puts its cover on the Tuneshine. It comes off by itself when the album would be over: the length comes from Discogs (when the record is linked and every track is timed) or MusicBrainz, and is 45 minutes when neither knows. A found length is saved on the record. The Turntable page shows what's up and how long is left, with a **Stop** button; undoing a play also takes it down. MediaShelf only removes a cover it put there.
