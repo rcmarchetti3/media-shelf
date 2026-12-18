@@ -4,11 +4,14 @@ import json
 import httpx
 import pytest
 
+from app.services.external import lidarr
+
 from app.services.external.lidarr import (
     AlbumNotFound,
     AlbumStatus,
     LidarrClient,
     LidarrError,
+    drain_searches,
     library_state,
     summarize_queue,
 )
@@ -19,7 +22,7 @@ MBID = "b5b4bb4b-8ba5-3acf-88cb-4cae2699d8da"
 class FakeLidarr:
     """Answers like Lidarr's v1 API and records every call."""
 
-    def __init__(self, library=None, lookup=None, queue=None, roots=None, fail=None, artists=None):
+    def __init__(self, library=None, lookup=None, queue=None, roots=None, fail=None, artists=None, ready_after=2):
         self.library = library or []
         self.lookup = lookup if lookup is not None else []
         self.queue = queue or []
@@ -29,6 +32,10 @@ class FakeLidarr:
         self.fail = fail
         self.artists = artists or {}  # id -> artist
         self.stored = {}  # albums added through POST /album, as Lidarr keeps them
+        # A new album has no tracks (duration 0) until Lidarr's refresh has run;
+        # here that takes `ready_after` reads of GET /album/{id}
+        self.ready_after = ready_after
+        self.reads = 0
         self.calls = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -63,8 +70,14 @@ class FakeLidarr:
                 self.stored[77] = {**body, "id": 77, "artistId": artist["id"]}
             return httpx.Response(201, json={**body, "id": 77})
         if request.method == "GET" and path.startswith("/album/") and path[7:].isdigit():
-            album = self.stored.get(int(path[7:]))
-            return httpx.Response(200, json=album) if album else httpx.Response(404)
+            album_id = int(path[7:])
+            album = self.stored.get(album_id) or next((a for a in self.library if a["id"] == album_id), None)
+            if album is None:
+                return httpx.Response(404)
+            if album_id in self.stored:
+                self.reads += 1
+                album = {**album, "duration": 2270000 if self.reads >= self.ready_after else 0}
+            return httpx.Response(200, json=album)
         if path.startswith("/artist/"):
             artist_id = int(path[8:])
             if artist_id not in self.artists:
@@ -77,11 +90,23 @@ class FakeLidarr:
         return httpx.Response(404)
 
     def client(self, **kwargs) -> LidarrClient:
-        return LidarrClient(
+        client = LidarrClient(
             url="http://lidarr:8686/", api_key="key", root_folder=kwargs.get("root_folder", ""),
             quality_profile=kwargs.get("quality_profile", ""), metadata_profile="",
             transport=httpx.MockTransport(self.handler),
         )
+        client.ready_interval = 0
+        return client
+
+
+def _run(coro):
+    """Run a request and the background search it may start."""
+    async def go():
+        result = await coro
+        await drain_searches()
+        return result
+
+    return asyncio.run(go())
 
 
 def _lookup_album(artist_id=None):
@@ -111,7 +136,7 @@ def test_library_state():
 
 def test_request_adds_new_artist_monitoring_only_this_album():
     fake = FakeLidarr(lookup=[_lookup_album()])
-    assert asyncio.run(fake.client().request(MBID)) == "requested"
+    assert _run(fake.client().request(MBID)) == "requested"
     post = next(c for c in fake.calls if c[0] == "POST" and c[1] == "/album")
     body = post[3]
     assert body["monitored"] is True
@@ -126,7 +151,7 @@ def test_request_new_artist_remonitors_album_and_artist():
     """Lidarr's monitor "none" unmonitors the requested album too; we must undo that
     so Lidarr keeps looking if nothing turns up on the first search."""
     fake = FakeLidarr(lookup=[_lookup_album()])
-    asyncio.run(fake.client().request(MBID))
+    _run(fake.client().request(MBID))
     assert ("PUT", "/album/monitor", {}, {"albumIds": [77], "monitored": True}) in fake.calls
     assert fake.artists[50]["monitored"] is True
     # only this album: never the artist's whole catalogue
@@ -139,7 +164,7 @@ def test_request_new_artist_remonitors_album_and_artist():
 
 def test_request_existing_artist_monitored_album_needs_no_changes():
     fake = FakeLidarr(lookup=[_lookup_album(artist_id=5)], artists={5: {"id": 5, "monitored": True}})
-    asyncio.run(fake.client().request(MBID))
+    _run(fake.client().request(MBID))
     assert not any(c[0] == "PUT" for c in fake.calls)
 
 
@@ -148,14 +173,14 @@ def test_request_existing_album_monitors_unmonitored_artist():
         library=[{"id": 9, "artistId": 5, "foreignAlbumId": MBID, "monitored": True, "statistics": {}}],
         artists={5: {"id": 5, "monitored": False, "monitorNewItems": "none"}},
     )
-    asyncio.run(fake.client().request(MBID))
+    _run(fake.client().request(MBID))
     assert ("PUT", "/artist/5", {}, {"id": 5, "monitored": True, "monitorNewItems": "none"}) in fake.calls
     assert not any(c[1] == "/album/monitor" for c in fake.calls)
 
 
 def test_request_uses_named_quality_profile():
     fake = FakeLidarr(lookup=[_lookup_album()])
-    asyncio.run(fake.client(quality_profile="Lossless").request(MBID))
+    _run(fake.client(quality_profile="Lossless").request(MBID))
     body = next(c for c in fake.calls if c[0] == "POST" and c[1] == "/album")[3]
     assert body["artist"]["qualityProfileId"] == 4
 
@@ -163,21 +188,21 @@ def test_request_uses_named_quality_profile():
 def test_request_rejects_unknown_root_folder():
     fake = FakeLidarr(lookup=[_lookup_album()])
     with pytest.raises(LidarrError, match="root folder"):
-        asyncio.run(fake.client(root_folder="/nope").request(MBID))
+        _run(fake.client(root_folder="/nope").request(MBID))
     assert not any(c[0] == "POST" for c in fake.calls)
 
 
 def test_request_keeps_existing_artist_settings():
     fake = FakeLidarr(lookup=[_lookup_album(artist_id=5)], artists={5: {"id": 5, "monitored": True}})
-    asyncio.run(fake.client().request(MBID))
+    _run(fake.client().request(MBID))
     body = next(c for c in fake.calls if c[0] == "POST" and c[1] == "/album")[3]
     assert body["artist"] == {"artistName": "Linkin Park", "foreignArtistId": "f59c", "id": 5}
     assert not any(c[1] == "/rootfolder" for c in fake.calls)
 
 
 def test_request_monitors_and_searches_existing_album():
-    fake = FakeLidarr(library=[{"id": 9, "foreignAlbumId": MBID, "monitored": False, "statistics": {}}])
-    assert asyncio.run(fake.client().request(MBID)) == "requested"
+    fake = FakeLidarr(library=[{"id": 9, "foreignAlbumId": MBID, "monitored": False, "duration": 1, "statistics": {}}])
+    assert _run(fake.client().request(MBID)) == "requested"
     assert ("PUT", "/album/monitor", {}, {"albumIds": [9], "monitored": True}) in fake.calls
     assert ("POST", "/command", {}, {"name": "AlbumSearch", "albumIds": [9]}) in fake.calls
     assert not any(c[1] == "/album/lookup" for c in fake.calls)
@@ -187,19 +212,19 @@ def test_request_leaves_finished_album_alone():
     album = {"id": 9, "foreignAlbumId": MBID, "monitored": True,
              "statistics": {"trackFileCount": 12, "percentOfTracks": 100}}
     fake = FakeLidarr(library=[album])
-    assert asyncio.run(fake.client().request(MBID)) == "available"
+    assert _run(fake.client().request(MBID)) == "available"
     assert [c[0] for c in fake.calls] == ["GET"]
 
 
 def test_request_reports_missing_metadata():
     fake = FakeLidarr(lookup=[])
     with pytest.raises(AlbumNotFound):
-        asyncio.run(fake.client().request(MBID))
+        _run(fake.client().request(MBID))
 
 
 def test_errors_become_lidarr_error():
     with pytest.raises(LidarrError, match="401"):
-        asyncio.run(FakeLidarr(fail=401).client().request(MBID))
+        _run(FakeLidarr(fail=401).client().request(MBID))
 
 
 def test_status_prefers_queue_then_library():
@@ -217,3 +242,54 @@ def test_status_prefers_queue_then_library():
 
 def test_not_configured_without_key():
     assert not LidarrClient(url="http://x", api_key="").is_configured
+
+
+def _command_index(fake):
+    return next(i for i, c in enumerate(fake.calls) if c[1] == "/command")
+
+
+def test_new_album_search_waits_for_tracks():
+    """Searching before Lidarr has the track list rejects every release
+    ("Album duration is 0"), so the search waits until the album has a duration."""
+    fake = FakeLidarr(lookup=[_lookup_album()], ready_after=3)
+    _run(fake.client().request(MBID))
+    reads = [i for i, c in enumerate(fake.calls) if c == ("GET", "/album/77", {}, None)]
+    assert fake.reads == 3
+    assert reads[-1] < _command_index(fake)
+    assert sum(1 for c in fake.calls if c[1] == "/command") == 1
+
+
+def test_request_returns_before_the_search():
+    fake = FakeLidarr(lookup=[_lookup_album()], ready_after=1000)
+
+    async def go():
+        client = fake.client()
+        client.ready_interval = 60  # would block the request if it waited inline
+        state = await asyncio.wait_for(client.request(MBID), 5)
+        for task in list(lidarr._searches):
+            task.cancel()
+        await drain_searches()
+        return state
+
+    assert asyncio.run(go()) == "requested"
+    assert not any(c[1] == "/command" for c in fake.calls)
+
+
+def test_search_runs_anyway_when_tracks_never_arrive():
+    fake = FakeLidarr(lookup=[_lookup_album()], ready_after=1000)
+    client = fake.client()
+    client.ready_attempts = 4
+    _run(client.request(MBID))
+    assert fake.reads == 1 + 4  # the read-back after adding, then 4 checks
+    assert ("POST", "/command", {}, {"name": "AlbumSearch", "albumIds": [77]}) in fake.calls
+
+
+def test_existing_album_without_tracks_waits_too():
+    album = {"id": 9, "foreignAlbumId": MBID, "monitored": True, "duration": 0, "statistics": {}}
+    fake = FakeLidarr(library=[album])
+    client = fake.client()
+    client.ready_attempts = 3
+    _run(client.request(MBID))
+    gets = [c for c in fake.calls if c == ("GET", "/album/9", {}, None)]
+    assert len(gets) == 3
+    assert ("POST", "/command", {}, {"name": "AlbumSearch", "albumIds": [9]}) in fake.calls

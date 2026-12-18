@@ -8,9 +8,14 @@ That search ignores monitoring, but Lidarr only keeps looking later (RSS, missin
 searches) for an album that is monitored AND whose artist is monitored. Lidarr's
 monitor "none" add option unmonitors every album of a new artist, the requested one
 included, and leaves the artist unmonitored, so after adding we monitor both again.
+
+The search itself waits (in the background) until Lidarr has loaded the album's
+tracks: searched too early, every release is rejected for a zero album duration.
 """
 
+import asyncio
 import json
+import logging
 from dataclasses import dataclass
 from typing import Literal
 
@@ -18,6 +23,23 @@ import httpx
 
 from app.config import settings
 from app.services.external.arr import ArrError, _is_stuck, _seconds
+
+log = logging.getLogger(__name__)
+
+# A new album has no tracks (duration 0) until Lidarr's own refresh fills them in,
+# a few seconds after the add. Searching before that rejects every release
+# ("Album duration is 0, unable to validate size"), so wait for it first.
+READY_ATTEMPTS = 30
+READY_INTERVAL_SECONDS = 2.0
+# Background searches, kept referenced so they aren't garbage-collected mid-wait
+_searches: set[asyncio.Task] = set()
+
+
+async def drain_searches() -> None:
+    """Wait for background searches to finish (tests, shutdown)."""
+    while _searches:
+        await asyncio.gather(*list(_searches), return_exceptions=True)
+
 
 AlbumState = Literal["none", "requested", "downloading", "stuck", "available"]
 
@@ -92,6 +114,8 @@ class LidarrClient:
         self.metadata_profile = settings.LIDARR_METADATA_PROFILE if metadata_profile is None else metadata_profile
         self.transport = transport
         self.timeout = timeout
+        self.ready_attempts = READY_ATTEMPTS
+        self.ready_interval = READY_INTERVAL_SECONDS
 
     @property
     def is_configured(self) -> bool:
@@ -144,6 +168,30 @@ class LidarrClient:
     async def _search(self, album_id: int) -> None:
         await self._call("POST", "/command", body={"name": "AlbumSearch", "albumIds": [album_id]})
 
+    @staticmethod
+    def _ready(album) -> bool:
+        return isinstance(album, dict) and (album.get("duration") or 0) > 0
+
+    async def _search_when_ready(self, album_id: int) -> None:
+        """Search once Lidarr knows the album's tracks; search anyway if that never happens."""
+        try:
+            for attempt in range(self.ready_attempts):
+                if self._ready(await self._call("GET", f"/album/{album_id}")):
+                    break
+                if attempt < self.ready_attempts - 1:
+                    await asyncio.sleep(self.ready_interval)
+            else:
+                log.warning("Lidarr album %s still has no tracks; searching anyway", album_id)
+            await self._search(album_id)
+        except LidarrError:
+            log.warning("Lidarr search for album %s failed", album_id, exc_info=True)
+
+    def _search_soon(self, album: dict) -> None:
+        """Search now if the album is ready, else in the background once it is."""
+        task = asyncio.get_running_loop().create_task(self._search_when_ready(album["id"]))
+        _searches.add(task)
+        task.add_done_callback(_searches.discard)
+
     async def _artist_settings(self) -> dict:
         roots = await self._call("GET", "/rootfolder") or []
         root = _pick(roots, self.root_folder, "root folder", name_key="path")
@@ -175,7 +223,10 @@ class LidarrClient:
             if state == "available":
                 return state
             await self._monitor(existing)
-            await self._search(existing["id"])
+            if self._ready(existing):
+                await self._search(existing["id"])
+            else:
+                self._search_soon(existing)
             return "requested"
 
         found = await self._call("GET", "/album/lookup", {"term": f"lidarr:{mbid}"}) or []
@@ -200,5 +251,5 @@ class LidarrClient:
         # monitor "none" option has already unmonitored it
         stored = await self._call("GET", f"/album/{added['id']}")
         await self._monitor(stored if isinstance(stored, dict) and stored.get("id") else {**added, "monitored": False})
-        await self._search(added["id"])
+        self._search_soon(added)
         return "requested"
