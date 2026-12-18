@@ -47,6 +47,18 @@
     --leather: oklch(0.35 0.06 45);
     --leather-light: oklch(0.42 0.06 50);
     --parchment: oklch(0.88 0.04 80);
+
+    /* Physical media: the vinyl disc, a coverless sleeve, the cover's cast shadow */
+    --vinyl-groove: oklch(0.17 0.01 50);
+    --vinyl-groove-light: oklch(0.20 0.012 50);
+    --vinyl-rim: oklch(0.30 0.01 50 / 0.5);
+    --vinyl-label: oklch(0.52 0.06 65);
+    --vinyl-spindle: oklch(0.12 0.01 50);
+    --cover-blank: oklch(0.28 0.03 52);
+    --cover-initial: oklch(0.55 0.05 60);
+    --shadow-cover: 3px 0 10px oklch(0.10 0.02 50 / 0.55);
+    --shadow-disc: 2px 4px 12px oklch(0.10 0.01 50 / 0.55);
+    --sheen: oklch(1 0 0 / 0.07);
 }
 
 @theme inline {
@@ -525,9 +537,9 @@
     0 2px 8px oklch(0.10 0.02 50 / 0.35);
 }
 
-/* Plaques on the dashboard open their section of the collection */
+/* Plaques on the dashboard open their section of the collection.
+   No display here: unlayered CSS would beat the Tailwind layout on the link. */
 .stat-plaque-link {
-  display: block;
   transition: filter 0.18s ease;
 }
 .stat-plaque-link:hover {
@@ -688,4 +700,101 @@
 .glass-label {
   font-size: 0.8125rem;
   color: color-mix(in oklch, var(--foreground) 78%, var(--card));
+}
+
+/* ─── Touch screens: no hover, so shelf titles stay visible ───
+   Phones never fire the hover that fades the title in, which left
+   covers unlabeled. Show it always and bump the tiny clamp() sizes. */
+@media (hover: none) {
+  .shelf-item .item-info {
+    opacity: 1;
+    transform: none;
+    padding-top: 24px;
+  }
+  .shelf-item .item-title { font-size: 0.72rem; }
+  .shelf-item .item-meta { font-size: 0.62rem; }
+}
+
+/* ─── Turntable: the record on the platter ───
+   A sleeve with its disc slid out to the right; the disc's label is the
+   cover art. It turns at 33⅓ (1.8s a turn) only while it's on the
+   Tuneshine, and holds still for anyone who asks for less motion. */
+.np-stage {
+  --np: 168px;
+  position: relative;
+  width: calc(var(--np) * 1.45);
+  height: var(--np);
+  flex-shrink: 0;
+}
+@media (min-width: 1024px) {
+  .np-stage { --np: 200px; }
+}
+.np-sleeve {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--np);
+  z-index: 1;
+  border-radius: 2px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--cover-blank);
+  color: var(--cover-initial);
+  font-family: var(--font-heading);
+  font-size: 3rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-cover);
+}
+.np-sleeve img { width: 100%; height: 100%; object-fit: cover; }
+.np-disc {
+  position: absolute;
+  top: 4%;
+  left: 37%;
+  aspect-ratio: 1;
+  width: calc(var(--np) * 0.92);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-radial-gradient(circle at 50% 50%,
+      var(--vinyl-groove) 0 1.5px, var(--vinyl-groove-light) 1.5px 3px);
+  box-shadow: var(--shadow-disc), inset 0 0 0 1px var(--vinyl-rim);
+}
+/* A soft sheen that stays put while the grooves turn under it */
+.np-disc::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 30deg,
+    transparent 0 15%, var(--sheen) 22%, transparent 30% 65%,
+    var(--sheen) 72%, transparent 80%);
+  pointer-events: none;
+}
+.np-label {
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--vinyl-label);
+  box-shadow: 0 0 0 2px var(--vinyl-spindle);
+  position: relative;
+}
+.np-label img { width: 100%; height: 100%; object-fit: cover; }
+.np-label::after {
+  content: '';
+  position: absolute;
+  inset: 45%;
+  border-radius: 50%;
+  background: var(--vinyl-spindle);
+}
+.np-spin { animation: np-spin 1.8s linear infinite; }
+@keyframes np-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .np-spin { animation: none; }
+}
+
+/* ─── Mobile tab bar ─── */
+.tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
 }

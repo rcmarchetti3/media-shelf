@@ -30,6 +30,7 @@ MediaShelf is a personal library for vinyl, books, audiobooks, movies, TV and do
 - Each media type has a real silhouette: **vinyl** square sleeve with the disc peeking up-right (`vinyl-label` center); **book** 105:150 with a dark spine left and striped page edges right (`page-edge-light`, `page-edge-dark`); **movie/show/documentary** 92:136 case with spine and a 7% plastic sheen; **audiobook** square jewel case with a CD peeking bottom-right.
 - Covers cast `shadow-cover` to the right; corners stay at `radius-cover` (2px). Media objects are never rounded like cards.
 - Hover lifts an item 12px with brightness 1.08 and fades in the title overlay (`overlay`, `shelf-title`, `shelf-meta`).
+- On touch screens (`hover: none`) the title overlay is always shown, at a larger size, since there is no hover to reveal it.
 
 ### Surfaces, borders, shadows
 - Cards: `card` fill, `radius-xl`, a 1px ring of `foreground` at 10% — not a border token, and no drop shadow.
@@ -41,7 +42,7 @@ MediaShelf is a personal library for vinyl, books, audiobooks, movies, TV and do
 - Tailwind's 4px scale: `space-2.5` inside controls, `space-4` inside cards, `space-8` between page sections.
 - Controls are compact: `size-control` (32px) for buttons, inputs and tab lists.
 - `radius-lg` is the base for controls; `radius-xl` for cards; `radius-4xl` pills for badges.
-- App shell: `size-sidebar` wood sidebar (desktop ≥ 768px) + `size-header` top bar; below 768px the sidebar becomes a left sheet behind a menu button.
+- App shell: `size-sidebar` wood sidebar (desktop ≥ 768px) + `size-header` top bar; below 768px the sidebar becomes a left sheet behind a menu button, and a wood tab bar along the bottom (`TabBar`: Home, Turntable, Search, Up Next, Collection) carries the everyday destinations.
 
 ### Motion and states
 - Transitions are short and physical: 0.18s ease for lift, brightness and overlay.
@@ -60,4 +61,3 @@ MediaShelf is a personal library for vinyl, books, audiobooks, movies, TV and do
 - Values that are `calc()` or `clamp()` in source were turned into their resolved steps (radius scale) or described in usage notes (fluid shelf gaps `clamp(8px, 2vw, 20px)`, shelf title sizes). Composite corner radii (`1px 3px 3px 1px` on cases, `0 2px 2px 0` on books) and the multi-stop wood, disc and sheen gradients live in `components/bundle.css`, not tokens.
 - Font files were not copied (node_modules not installed); Geist and Bitter load from Google Fonts.
 - Components were **not built**: previews are static HTML/CSS renditions styled by `bundle.css`, hand-written from the source paths in each component's README.
-- The dashboard stat plaques use a second, older icon set (inline paths in `DashboardPage.tsx`) not included here.
