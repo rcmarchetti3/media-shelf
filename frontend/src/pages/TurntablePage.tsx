@@ -23,10 +23,10 @@ function toShelf(r: TurntableRecord) {
   return { id: r.id, title: r.title, image_url: r.image_url, media_type: "vinyl" as const };
 }
 
-/** Never played first, then the longest since a play. */
+/** Never played first, then the longest since a play. Letting go records are on their way out, so they're left off. */
 function gatheringDust(records: TurntableRecord[]) {
   const at = (r: TurntableRecord) => (r.last_played_at ? new Date(r.last_played_at).getTime() : -Infinity);
-  return [...records].sort((a, b) => at(a) - at(b));
+  return records.filter((r) => r.suggestable !== false).sort((a, b) => at(a) - at(b));
 }
 
 /** The sleeve with its disc slid out. The label is the cover art; it turns while it's playing. */

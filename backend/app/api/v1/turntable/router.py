@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models.user import User
-from app.services.plays import owned_vinyl_with_last_played
+from app.services.plays import owned_vinyl_with_last_played, suggestable
 from app.services.recommendations import _creator
 from app.services.turntable import Record, normalize_mood
 from app.services.turntable_jobs import get_job, start_job
@@ -22,6 +22,8 @@ class TurntableRecord(BaseModel):
     artist: str
     image_url: str | None
     last_played_at: datetime | None
+    # False for Letting go records: still yours to log, but never suggested
+    suggestable: bool = True
 
 
 @router.get("/records", response_model=list[TurntableRecord])
@@ -37,6 +39,7 @@ async def list_records(
             artist=_creator(item),
             image_url=item.image_url,
             last_played_at=played,
+            suggestable=suggestable(item),
         )
         for item, played in await owned_vinyl_with_last_played(db, current_user.id)
     ]

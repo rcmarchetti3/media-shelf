@@ -124,6 +124,8 @@ export interface TurntableRecord {
   artist: string;
   image_url: string | null;
   last_played_at: string | null;
+  /** False for Letting go records: still shown in search, never suggested. */
+  suggestable: boolean;
 }
 
 export interface Play {
