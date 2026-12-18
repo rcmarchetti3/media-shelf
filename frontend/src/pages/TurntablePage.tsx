@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { playedAgo } from "@/lib/plays";
-import type { AskJob, TurntableRecord } from "@/lib/types";
+import type { AskJob, TurntablePick, TurntableRecord } from "@/lib/types";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,6 +94,37 @@ export function TurntablePage() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     ask(mood);
+  };
+
+  const setStatus = (id: string, status: string) =>
+    apiFetch(`/collection/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+
+  // Marks the record Letting go so it's never suggested again; Undo puts it back
+  const letGo = async (pick: TurntablePick) => {
+    const { item } = pick;
+    try {
+      await setStatus(item.id, "letting_go");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't change that record");
+      return;
+    }
+    setResult((r) => r && { ...r, picks: r.picks.filter((p) => p.item.id !== item.id) });
+    toast(`${item.title} won't be suggested again`, {
+      duration: 10_000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setStatus(item.id, "owned")
+            .then(() =>
+              setResult((r) => {
+                if (!r || r.picks.some((p) => p.item.id === item.id)) return r;
+                return { ...r, picks: [...r.picks, pick] };
+              }),
+            )
+            .catch(() => toast.error("Couldn't undo that"));
+        },
+      },
+    });
   };
 
   const chooseMood = (m: string) => {
@@ -282,7 +313,9 @@ export function TurntablePage() {
 
             {picks.length > 0 && (
               <ul className="space-y-4">
-                {picks.map(({ item, reason }) => (
+                {picks.map((pick) => {
+                  const { item, reason } = pick;
+                  return (
                   <li key={item.id} className="flex items-start gap-3">
                     <Link to={`/collection/${item.id}`} className="shrink-0">
                       {item.image_url ? (
@@ -308,12 +341,23 @@ export function TurntablePage() {
                         {reason ??
                           (item.last_played_at ? `Last played ${playedAgo(item.last_played_at)}` : "Never played")}
                       </p>
-                      <Button variant="outline" size="sm" onClick={() => play(item)}>
-                        Playing this
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" onClick={() => play(item)}>
+                          Playing this
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => letGo(pick)}
+                          title="Marks this record Letting go"
+                        >
+                          Don't suggest this
+                        </Button>
+                      </div>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>

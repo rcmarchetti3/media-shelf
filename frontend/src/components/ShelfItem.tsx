@@ -25,6 +25,7 @@ export function getStatusClass(status: string | null): string {
     case "want_to_play":
       return "status-wishlist";
     case "dropped":
+    case "letting_go":
       return "status-dropped";
     case "owned":
       return "status-owned";

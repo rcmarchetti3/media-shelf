@@ -94,3 +94,16 @@ def test_summary_bounded():
 def test_taste_profile_keys():
     profile = taste_profile([item("vinyl"), item("book")], R)
     assert set(profile) == {"vinyl", "book"}
+
+
+def test_letting_go_vinyl():
+    items = [
+        item(title="Keeper", genres=["Jazz"]),
+        item(title="Sell Me", status="letting_go", rating=5, genres=["Disco"]),
+    ]
+    summary = summarize_type("vinyl", items, R)
+    assert lines(summary)[0] == "Vinyl: 2 owned, 0 wanted."
+    assert line_starting(summary, "Genres:") == "Genres: Jazz (1)"
+    assert line_starting(summary, "Loved:") is None
+    assert "Sell Me" not in (line_starting(summary, "Also in the collection:") or "")
+    assert line_starting(summary, "Letting go:") == "Letting go: Sell Me"

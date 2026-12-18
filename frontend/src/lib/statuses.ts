@@ -15,6 +15,7 @@ export interface StatusOption {
 const VINYL_STATUSES: StatusOption[] = [
   { value: "owned", label: "Owned" },
   { value: "wishlist", label: "Wishlist" },
+  { value: "letting_go", label: "Letting go" },
 ];
 
 const BOOK_STATUSES: StatusOption[] = [
@@ -112,6 +113,7 @@ export const ALL_STATUSES: StatusOption[] = [
   { value: "playing", label: "Playing" },
   { value: "want_to_play", label: "Want to Play" },
   { value: "beat", label: "Beat" },
+  { value: "letting_go", label: "Letting go" },
 ];
 
 /** Human-readable label for any status value */
@@ -137,6 +139,7 @@ export function getStatusIcon(status: string | null): string | null {
     case "want_to_play":
       return "♡";
     case "dropped":
+    case "letting_go":
       return "✕";
     default:
       return null;
