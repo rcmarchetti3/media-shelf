@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     LIDARR_ROOT_FOLDER: str = ""
     LIDARR_QUALITY_PROFILE: str = ""
     LIDARR_METADATA_PROFILE: str = ""
+    # Send every owned record to Lidarr in the background (a few every 15 minutes)
+    LIDARR_AUTO_REQUEST: bool = True
     FIX_PROVIDER: str = "claude_code"
     FIX_RUNNER_URL: str = ""
     FIX_RUNNER_SECRET: str = ""

@@ -141,6 +141,8 @@ By default this runs **Claude Code on the host** with your Claude subscription (
 
 If you run [Lidarr](https://lidarr.audio), records on your shelf get a **Get digital copy** button (admin accounts only). MediaShelf finds the album on MusicBrainz (through its link to the Discogs master or release, else an artist + title search that only accepts a near-certain match) and saves the match on the record. It then adds just that album to Lidarr, without monitoring the rest of the artist's catalogue, and starts a search. The button then shows *Requested*, *Downloading*, *Stuck* or *Digital copy*.
 
+You don't have to press it for every record: MediaShelf also works through the whole shelf by itself in the background, about 40 records an hour, and picks up records you add later. Each record is sent once. One with no MusicBrainz match is tried again a week later, or at once after you add its ID under **Edit**; one Lidarr couldn't look up is tried again the next day. Set `LIDARR_AUTO_REQUEST=false` to keep it to the button.
+
 A record that doesn't match says so. Open **Edit**, add a field named `musicbrainz_album_id` holding the album's MusicBrainz release-group ID, save, and press the button again. Editing that field also fixes a wrong match.
 
 ```env
