@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { playedAgo } from "@/lib/plays";
-import type { AskJob, TurntablePick, TurntableRecord } from "@/lib/types";
+import type { AskJob, SavedPicks, TurntablePick, TurntableRecord } from "@/lib/types";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,10 +53,19 @@ function Plaque({ label, value }: { label: string; value: number }) {
 export function TurntablePage() {
   const [mood, setMood] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
-  const [result, setResult] = useState<AskJob | null>(null);
+  // The picks on screen: the saved set on arrival, replaced only when a new ask finishes
+  const [result, setResult] = useState<SavedPicks | null>(null);
+  const [askedMood, setAskedMood] = useState("");
   // "This week" is measured from when the page opened; render stays pure
   const [openedAt] = useState(() => Date.now());
   const { records, recent, loaded, play, removePlay, tuneshine } = useTurntable(PLAY_HISTORY);
+
+  // Last time's picks; don't let a slow load overwrite a newer ask
+  useEffect(() => {
+    apiFetch<SavedPicks | null>("/turntable/picks")
+      .then((saved) => saved && setResult((r) => r ?? saved))
+      .catch(() => {});
+  }, []);
 
   // Picking runs in the background on the server; check back until it's done
   useEffect(() => {
@@ -66,7 +75,14 @@ export function TurntablePage() {
         .then((job) => {
           if (job.status === "pending") return;
           setJobId(null);
-          if (job.status === "done") setResult(job);
+          if (job.status === "done")
+            setResult({
+              mood: askedMood,
+              created_at: new Date().toISOString(),
+              picks: job.picks,
+              fallback: job.fallback,
+              message: job.message,
+            });
           else toast.error("Couldn't pick right now. Try again.");
         })
         .catch((e) => {
@@ -75,11 +91,11 @@ export function TurntablePage() {
         });
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [jobId]);
+  }, [jobId, askedMood]);
 
   const ask = async (text: string) => {
     if (jobId) return;
-    setResult(null);
+    setAskedMood(text.trim());
     try {
       const { job_id } = await apiFetch<{ job_id: string }>("/turntable/ask", {
         method: "POST",
@@ -181,15 +197,16 @@ export function TurntablePage() {
           {/* Now spinning */}
           <section className="order-1 space-y-5">
             {hero ? (
-              <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-4 sm:gap-6">
+                {/* Side by side at every width: stacked, the platter pushed the search below the fold on phones */}
                 <Platter title={hero.title} imageUrl={hero.image_url} spinning={!!showing} />
-                <div className="min-w-0 space-y-1 text-center sm:text-left">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">
                     {showing ? "Now spinning" : `Last played ${lastPlay ? playedAgo(lastPlay.played_at) : ""}`}
                   </p>
                   <Link
                     to={`/collection/${hero.id}`}
-                    className="block font-heading text-2xl font-bold leading-tight tracking-tight hover:text-primary lg:text-3xl"
+                    className="line-clamp-2 font-heading text-xl font-bold leading-tight tracking-tight hover:text-primary sm:text-2xl lg:text-3xl"
                   >
                     {hero.title}
                   </Link>
@@ -199,7 +216,7 @@ export function TurntablePage() {
                       On the Tuneshine · clears in {minutesLeft(showing.clears_at)} min
                     </p>
                   )}
-                  <div className="flex justify-center gap-2 pt-2 sm:justify-start">
+                  <div className="flex gap-2 pt-1 sm:pt-2">
                     {showing ? (
                       <Button variant="outline" size="sm" onClick={tuneshine.stop}>
                         Stop
@@ -309,6 +326,13 @@ export function TurntablePage() {
               !result && <p className="text-sm text-muted-foreground">Leave it blank to be surprised.</p>
             )}
 
+            {result && (
+              <p className="text-sm text-muted-foreground">
+                Picked {result.created_at ? playedAgo(result.created_at) : "earlier"}
+                {result.mood ? <> for <span className="text-foreground">{result.mood}</span></> : " to surprise you"}
+                {jobId && " · new picks on the way"}
+              </p>
+            )}
             {result?.message && <p className="text-sm text-muted-foreground">{result.message}</p>}
 
             {picks.length > 0 && (

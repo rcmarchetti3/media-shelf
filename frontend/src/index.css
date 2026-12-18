@@ -720,11 +720,14 @@
    cover art. It turns at 33⅓ (1.8s a turn) only while it's on the
    Tuneshine, and holds still for anyone who asks for less motion. */
 .np-stage {
-  --np: 168px;
+  --np: 112px;
   position: relative;
   width: calc(var(--np) * 1.45);
   height: var(--np);
   flex-shrink: 0;
+}
+@media (min-width: 640px) {
+  .np-stage { --np: 168px; }
 }
 @media (min-width: 1024px) {
   .np-stage { --np: 200px; }

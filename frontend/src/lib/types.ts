@@ -148,3 +148,12 @@ export interface AskJob {
   fallback: boolean;
   message: string | null;
 }
+
+/** The last finished ask, kept on the server until the next one. */
+export interface SavedPicks {
+  mood: string;
+  created_at: string | null;
+  picks: TurntablePick[];
+  fallback: boolean;
+  message: string | null;
+}

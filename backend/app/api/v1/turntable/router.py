@@ -11,6 +11,7 @@ from app.models.user import User
 from app.services.plays import owned_vinyl_with_last_played, suggestable
 from app.services.recommendations import _creator
 from app.services.turntable import Record, normalize_mood
+from app.services import turntable_picks
 from app.services.turntable_jobs import get_job, start_job
 
 router = APIRouter()
@@ -98,4 +99,30 @@ async def ask_status(
         picks=[AskPick(item=_record_out(p["record"]), reason=p["reason"]) for p in result["picks"]],
         fallback=result["fallback"],
         message=result["message"],
+    )
+
+
+class SavedPicks(BaseModel):
+    mood: str
+    created_at: datetime | None
+    picks: list[AskPick]
+    fallback: bool = False
+    message: str | None = None
+
+
+@router.get("/picks", response_model=SavedPicks | None)
+async def saved_picks(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The last finished ask, kept until the next one; null if there's none."""
+    saved = await turntable_picks.load(db, current_user.id)
+    if saved is None:
+        return None
+    return SavedPicks(
+        mood=saved["mood"],
+        created_at=saved["created_at"],
+        picks=[AskPick(item=_record_out(p["record"]), reason=p["reason"]) for p in saved["picks"]],
+        fallback=saved["fallback"],
+        message=saved["message"],
     )

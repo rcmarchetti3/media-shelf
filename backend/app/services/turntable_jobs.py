@@ -18,6 +18,7 @@ from app.services.external.ollama import OllamaUnavailable
 from app.services.plays import owned_vinyl_with_last_played, suggestable
 from app.services.recommendation_store import model_lock
 from app.services.recommendations import llm
+from app.services import turntable_picks
 from app.services.turntable import (
     Record,
     build_prompt,
@@ -111,13 +112,21 @@ async def _run(job_id: str, user_id: uuid.UUID, mood: str) -> None:
         async with async_session() as db:
             rows = await owned_vinyl_with_last_played(db, user_id)
         records = [record_from_item(item, played) for item, played in rows if suggestable(item)]
-        job["result"] = await choose(
+        result = await choose(
             mood, records, client=llm(), lock=model_lock, now=datetime.now(UTC), rng=random.Random()
         )
+        job["result"] = result
         job["status"] = "done"
     except Exception:
         log.exception("Turntable ask failed")
         job["status"] = "failed"
+        return
+    # Keep them until the next ask; if saving fails the picks still show this once
+    try:
+        async with async_session() as db:
+            await turntable_picks.save(db, user_id, result, mood, datetime.now(UTC))
+    except Exception:
+        log.exception("Couldn't save Turntable picks")
 
 
 def start_job(user_id: uuid.UUID, mood: str) -> str:
