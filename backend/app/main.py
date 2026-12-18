@@ -8,6 +8,7 @@ from sqlalchemy import text
 from app.api.v1.router import api_v1_router
 from app.config import settings
 from app.database import async_session
+from app.services.digital_copies import auto_request_loop
 from app.services.recommendation_store import refresh_loop
 from app.services.stuck_fix.mcp_server import fix_mcp, fix_mcp_app
 from app.services.tuneshine_display import clear_loop
@@ -17,11 +18,13 @@ from app.services.tuneshine_display import clear_loop
 async def lifespan(app: FastAPI):
     task = asyncio.create_task(refresh_loop())
     tuneshine_task = asyncio.create_task(clear_loop())
+    copies_task = asyncio.create_task(auto_request_loop())
     # The mounted MCP app's own lifespan never runs, so the host app starts its session manager
     async with fix_mcp.session_manager.run():
         yield
     task.cancel()
     tuneshine_task.cancel()
+    copies_task.cancel()
 
 
 app = FastAPI(title="MediaShelf", version="1.0.0", lifespan=lifespan)
