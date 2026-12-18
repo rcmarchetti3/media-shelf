@@ -47,3 +47,16 @@ def test_item_response_adds_play_stats_for_vinyl():
     response = asyncio.run(item_response(StubDB(), item))
     assert response.play_count == 3
     assert response.last_played_at == played
+
+
+def test_letting_go_is_owned_vinyl():
+    # Still on the shelf: can be logged as played and shown on the Tuneshine
+    assert is_owned_vinyl(_vinyl("letting_go")) is True
+
+
+def test_suggestable():
+    from app.services.plays import suggestable
+
+    assert suggestable(_vinyl(None)) is True
+    assert suggestable(_vinyl("owned")) is True
+    assert suggestable(_vinyl("letting_go")) is False

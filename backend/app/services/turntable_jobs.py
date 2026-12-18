@@ -15,7 +15,7 @@ import httpx
 from app.database import async_session
 from app.services.external.claude import ClaudeRefused
 from app.services.external.ollama import OllamaUnavailable
-from app.services.plays import owned_vinyl_with_last_played
+from app.services.plays import owned_vinyl_with_last_played, suggestable
 from app.services.recommendation_store import model_lock
 from app.services.recommendations import llm
 from app.services.turntable import (
@@ -110,7 +110,7 @@ async def _run(job_id: str, user_id: uuid.UUID, mood: str) -> None:
     try:
         async with async_session() as db:
             rows = await owned_vinyl_with_last_played(db, user_id)
-        records = [record_from_item(item, played) for item, played in rows]
+        records = [record_from_item(item, played) for item, played in rows if suggestable(item)]
         job["result"] = await choose(
             mood, records, client=llm(), lock=model_lock, now=datetime.now(UTC), rng=random.Random()
         )

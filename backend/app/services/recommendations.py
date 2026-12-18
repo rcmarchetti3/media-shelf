@@ -50,8 +50,19 @@ def _norm(text: str) -> str:
 
 # Summary line labels; a "reason" that starts with one was copied, not written
 _SUMMARY_LABELS = re.compile(
-    r"^\s*(Loved|Also in the collection|Didn't finish|Wants|Genres|Styles|Decades|Most-owned \w+):",
+    r"^\s*(Loved|Also in the collection|Didn't finish|Letting go|Wants|Genres|Styles|Decades|Most-owned \w+):",
     re.IGNORECASE,
+)
+
+
+RANK_SYSTEM_PROMPT = (
+    "You pick recommendations for a collector from a numbered candidate list. "
+    "Only use candidate numbers from the list. Each reason is one short, complete "
+    "sentence in your own words saying why they'd enjoy it, naming a title they own "
+    "and enjoyed (from Loved or Also in the collection) that it resembles, e.g. "
+    "\"A tense tech-paranoia thriller in the vein of Mr. Robot.\" Never copy lines "
+    "from the collection summary, and never cite titles under Wants, Didn't finish or "
+    "Letting go (records they're getting rid of)."
 )
 
 
@@ -267,14 +278,7 @@ async def build_recommendations(
     # 4. Model picks the best and explains each pick against the library
     listing = "\n".join(_candidate_line(n, c) for n, c in enumerate(pool))
     ranked, stats = await llm().chat_json(
-        system=(
-            "You pick recommendations for a collector from a numbered candidate list. "
-            "Only use candidate numbers from the list. Each reason is one short, complete "
-            "sentence in your own words saying why they'd enjoy it, naming a title they own "
-            "and enjoyed (from Loved or Also in the collection) that it resembles, e.g. "
-            "\"A tense tech-paranoia thriller in the vein of Mr. Robot.\" Never copy lines "
-            "from the collection summary, and never cite titles under Wants or Didn't finish."
-        ),
+        system=RANK_SYSTEM_PROMPT,
         user=(
             f"Their collection:\n{collection_text(profile)}{feedback_text}\n\nCandidates:\n{listing}\n\n"
             f"Pick the {MAX_PICKS} best matches, varied across media types."

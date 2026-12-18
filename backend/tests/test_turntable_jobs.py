@@ -152,3 +152,45 @@ def test_choose_times_out_to_offline():
     result, still_locked = asyncio.run(scenario())
     assert result["message"] == MESSAGES["offline"]
     assert still_locked is False
+
+
+def _run_with(monkeypatch, statuses):
+    from contextlib import asynccontextmanager
+
+    from app.models import CollectionItem
+
+    items = [
+        CollectionItem(id=uuid.uuid4(), media_type="vinyl", title=f"T{i}", status=s,
+                       metadata_={}, tags=[], is_favorite=False)
+        for i, s in enumerate(statuses)
+    ]
+
+    @asynccontextmanager
+    async def fake_session():
+        yield None
+
+    async def fake_rows(_db, _user_id):
+        return [(item, None) for item in items]
+
+    seen = {}
+
+    async def fake_choose(mood, recs, **_kw):
+        seen["titles"] = [r.title for r in recs]
+        return {"picks": [], "fallback": False, "message": None}
+
+    monkeypatch.setattr(turntable_jobs, "async_session", fake_session)
+    monkeypatch.setattr(turntable_jobs, "owned_vinyl_with_last_played", fake_rows)
+    monkeypatch.setattr(turntable_jobs, "choose", fake_choose)
+    job_id = "job-letting-go"
+    turntable_jobs._jobs[job_id] = {"user_id": None, "created": NOW, "status": "pending", "result": None}
+    asyncio.run(turntable_jobs._run(job_id, uuid.uuid4(), ""))
+    assert turntable_jobs._jobs.pop(job_id)["status"] == "done"
+    return seen["titles"]
+
+
+def test_run_skips_letting_go(monkeypatch):
+    assert _run_with(monkeypatch, [None, "letting_go", "owned"]) == ["T0", "T2"]
+
+
+def test_run_all_letting_go_is_an_empty_shelf(monkeypatch):
+    assert _run_with(monkeypatch, ["letting_go"]) == []

@@ -10,7 +10,7 @@ import re
 from collections import Counter
 
 from app.models.collection_item import CollectionItem
-from app.services.plays import WANT_STATUSES
+from app.services.plays import LETTING_GO, WANT_STATUSES
 
 MAX_SUMMARY_CHARS = 1500
 TOP_GENRES = 8
@@ -81,9 +81,14 @@ def _counted(counter: Counter, top: int) -> str:
     return ", ".join(f"{name} ({n})" for name, n in counter.most_common(top))
 
 
-def _build(media_type, owned, wanted, loved, examples, dropped) -> str:
+def _not_kept(i: CollectionItem) -> bool:
+    """Owned but not the user's taste: given up on, or on its way out."""
+    return i.status in ("dropped", LETTING_GO)
+
+
+def _build(media_type, owned, wanted, loved, examples, dropped, letting_go) -> str:
     out = [f"{LABELS.get(media_type, media_type.title())}: {len(owned)} owned, {len(wanted)} wanted."]
-    liked = [i for i in owned if i.status != "dropped"]
+    liked = [i for i in owned if not _not_kept(i)]
     genres = Counter(g for i in liked for g in item_genres(i))
     if genres:
         out.append(f"Genres: {_counted(genres, TOP_GENRES)}")
@@ -103,6 +108,8 @@ def _build(media_type, owned, wanted, loved, examples, dropped) -> str:
         out.append("Also in the collection: " + "; ".join(i.title for i in examples))
     if dropped:
         out.append("Didn't finish: " + "; ".join(i.title for i in dropped))
+    if letting_go:
+        out.append("Letting go: " + "; ".join(i.title for i in letting_go))
     if wanted:
         out.append("Wants: " + "; ".join(i.title for i in wanted[:MAX_WANTS]))
     return "\n".join(out)
@@ -112,23 +119,24 @@ def summarize_type(media_type: str, items: list[CollectionItem], rng: random.Ran
     owned = [i for i in items if i.status not in WANT_STATUSES]
     wanted = [i for i in items if i.status in WANT_STATUSES]
     dropped = [i for i in owned if i.status == "dropped"][:MAX_DROPPED]
+    letting_go = [i for i in owned if i.status == LETTING_GO][:MAX_DROPPED]
     loved = sorted(
-        (i for i in owned if (i.rating or 0) >= 4 and i.status != "dropped"),
+        (i for i in owned if (i.rating or 0) >= 4 and not _not_kept(i)),
         key=lambda i: i.rating,
         reverse=True,
     )[:MAX_LOVED]
     loved_ids = {i.id for i in loved}
-    pool = [i for i in owned if i.id not in loved_ids and i.status != "dropped"]
+    pool = [i for i in owned if i.id not in loved_ids and not _not_kept(i)]
     examples = rng.sample(pool, min(EXAMPLES, len(pool)))
 
-    summary = _build(media_type, owned, wanted, loved, examples, dropped)
+    summary = _build(media_type, owned, wanted, loved, examples, dropped, letting_go)
     # Over the cap: give up examples first, then loved titles, then cut
     while len(summary) > MAX_SUMMARY_CHARS and (examples or loved):
         if examples:
             examples = examples[:-1]
         else:
             loved = loved[:-1]
-        summary = _build(media_type, owned, wanted, loved, examples, dropped)
+        summary = _build(media_type, owned, wanted, loved, examples, dropped, letting_go)
     return summary[:MAX_SUMMARY_CHARS]
 
 

@@ -41,3 +41,15 @@ def test_clean_reason_drops_copied_summary_lines():
     assert clean_reason("Didn't finish: Narcos") == ""
     assert clean_reason("  Wants: Hannibal") == ""
     assert clean_reason("*Like Mr. Robot*, it's a tense tech thriller.") == "Like Mr. Robot, it's a tense tech thriller."
+
+
+def test_clean_reason_drops_copied_letting_go_line():
+    from app.services.recommendations import clean_reason
+
+    assert clean_reason("Letting go: Sell Me") == ""
+
+
+def test_rank_prompt_never_cites_letting_go():
+    from app.services.recommendations import RANK_SYSTEM_PROMPT
+
+    assert "never cite titles under Wants, Didn't finish or Letting go" in RANK_SYSTEM_PROMPT

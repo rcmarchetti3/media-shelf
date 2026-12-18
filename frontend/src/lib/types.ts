@@ -29,7 +29,8 @@ export type ItemStatus =
   | "want_to_watch_read"
   | "dropped"
   | "owned"
-  | "wishlist";
+  | "wishlist"
+  | "letting_go";
 
 export interface CollectionItem {
   id: string;

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
-import type { AskJob, Play, TurntableRecord } from "@/lib/types";
+import type { AskJob, Play, TurntablePick, TurntableRecord } from "@/lib/types";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,6 +86,37 @@ export function TurntablePage() {
     await tuneshine.show(record.id);
   };
 
+  const setStatus = (id: string, status: string) =>
+    apiFetch(`/collection/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+
+  // Marks the record Letting go so it's never suggested again; Undo puts it back
+  const letGo = async (pick: TurntablePick) => {
+    const { item } = pick;
+    try {
+      await setStatus(item.id, "letting_go");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't change that record");
+      return;
+    }
+    setResult((r) => r && { ...r, picks: r.picks.filter((p) => p.item.id !== item.id) });
+    toast(`${item.title} won't be suggested again`, {
+      duration: 10_000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setStatus(item.id, "owned")
+            .then(() =>
+              setResult((r) => {
+                if (!r || r.picks.some((p) => p.item.id === item.id)) return r;
+                return { ...r, picks: [...r.picks, pick] };
+              }),
+            )
+            .catch(() => toast.error("Couldn't undo that"));
+        },
+      },
+    });
+  };
+
   const removePlay = async (p: Play) => {
     try {
       await apiFetch(`/plays/${p.id}`, { method: "DELETE" });
@@ -144,7 +175,9 @@ export function TurntablePage() {
           <>
             <ShelfGrid items={picks.map((p) => toShelf(p.item))} />
             <ul className="space-y-3">
-              {picks.map(({ item, reason }) => (
+              {picks.map((pick) => {
+                const { item, reason } = pick;
+                return (
                 <li key={item.id} className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <Link to={`/collection/${item.id}`} className="font-medium hover:text-primary">
@@ -158,11 +191,22 @@ export function TurntablePage() {
                           : "Never played")}
                     </p>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => play(item)}>
-                    Playing this
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => letGo(pick)}
+                      title="Marks this record Letting go"
+                    >
+                      Don't suggest this
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => play(item)}>
+                      Playing this
+                    </Button>
+                  </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </>
         )}

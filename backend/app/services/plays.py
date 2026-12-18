@@ -16,10 +16,17 @@ from app.schemas.collection import CollectionItemResponse
 
 # Same list as frontend/src/lib/statuses.ts WANT_STATUSES
 WANT_STATUSES: tuple[str, ...] = ("want_to_watch", "want_to_play", "wishlist")
+# Owned, but on its way out: never suggested on Turntable, not counted as taste
+LETTING_GO = "letting_go"
 
 
 def is_owned_vinyl(item: CollectionItem) -> bool:
     return item.media_type == "vinyl" and item.status not in WANT_STATUSES
+
+
+def suggestable(item: CollectionItem) -> bool:
+    """Whether Turntable may suggest this owned record."""
+    return item.status != LETTING_GO
 
 
 def owned_clause():
