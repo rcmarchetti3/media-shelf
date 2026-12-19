@@ -157,3 +157,45 @@ export interface SavedPicks {
   fallback: boolean;
   message: string | null;
 }
+
+export type WatchKind = "any" | "movie" | "show";
+export type WatchSource = "mine" | "new" | "both";
+
+/** A "What should I watch?" pick: from your list (or a rewatch), or a real TMDB title you don't have. */
+export interface WatchPick {
+  source: "list" | "new";
+  reason: string | null;
+  /** Set when it's in your collection: always for list picks, for new ones once added. */
+  item_id: string | null;
+  media_type: MediaType;
+  title: string;
+  year: string | null;
+  image_url: string | null;
+  external_id: string | null;
+  status: string | null;
+  added_at: string | null;
+  rating: number | null;
+  current_season: number | null;
+  total_seasons: number | null;
+  overview: string | null;
+  /** TMDB metadata, for adding a new pick to Up Next. */
+  metadata: Record<string, unknown> | null;
+}
+
+export interface WatchJob {
+  status: "pending" | "done" | "failed";
+  picks: WatchPick[];
+  fallback: boolean;
+  message: string | null;
+}
+
+/** The last finished watch ask, kept on the server until the next one. */
+export interface SavedWatchPicks {
+  prompt: string;
+  kind: WatchKind;
+  source: WatchSource;
+  created_at: string | null;
+  picks: WatchPick[];
+  fallback: boolean;
+  message: string | null;
+}
