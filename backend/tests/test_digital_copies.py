@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app.api.v1.digital_copies.router import StatusRequest, copy_status, request_copy
 from app.models import CollectionItem
 from app.services.external.lidarr import AlbumNotFound, AlbumStatus, LidarrError
-from app.services.musicbrainz_album import ALBUM_KEY
+from app.services.musicbrainz_album import ALBUM_KEY, MusicBrainzUnavailable
 
 USER = uuid.uuid4()
 GROUP = "0228aef5-0a09-369a-b848-349567572fa5"
@@ -67,11 +67,13 @@ class FakeLidarr:
 
 
 class FakeMB:
-    def __init__(self, found=GROUP):
-        self.found, self.calls = found, 0
+    def __init__(self, found=GROUP, busy=False):
+        self.found, self.calls, self.busy = found, 0, busy
 
     async def album_id(self, item):
         self.calls += 1
+        if self.busy:
+            raise MusicBrainzUnavailable("503")
         if self.found:
             item.metadata_ = {**(item.metadata_ or {}), ALBUM_KEY: self.found}
         return self.found
@@ -128,6 +130,13 @@ def test_request_with_existing_match_does_not_commit():
     db = StubDB([item])
     _request(item, FakeLidarr(), db=db)
     assert db.commits == 0
+
+
+def test_request_when_musicbrainz_busy_is_503():
+    with pytest.raises(HTTPException) as exc:
+        _request(_vinyl(), FakeLidarr(), mb=FakeMB(busy=True))
+    assert exc.value.status_code == 503
+    assert "busy" in exc.value.detail
 
 
 def test_request_unmatched_is_422():

@@ -13,7 +13,7 @@ from app.dependencies import require_admin
 from app.models.collection_item import CollectionItem
 from app.models.user import User
 from app.services.external.lidarr import LidarrClient, LidarrError
-from app.services.musicbrainz_album import MusicBrainz, cached_album_id
+from app.services.musicbrainz_album import MusicBrainz, MusicBrainzUnavailable, cached_album_id
 
 router = APIRouter()
 
@@ -86,7 +86,10 @@ async def request_copy(
     if not lidarr.is_configured:
         raise HTTPException(status_code=503, detail="Lidarr isn't set up in MediaShelf.")
     had_match = cached_album_id(item) is not None
-    mbid = await musicbrainz.album_id(item)
+    try:
+        mbid = await musicbrainz.album_id(item)
+    except MusicBrainzUnavailable:
+        raise HTTPException(status_code=503, detail="MusicBrainz is busy right now. Try again in a minute.")
     if mbid is None:
         raise HTTPException(
             status_code=422,

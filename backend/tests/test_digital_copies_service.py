@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from app.models import CollectionItem
 from app.services import digital_copies as dc
 from app.services.external.lidarr import AlbumNotFound, LidarrError
-from app.services.musicbrainz_album import ALBUM_KEY
+from app.services.musicbrainz_album import ALBUM_KEY, MusicBrainzUnavailable
 
 GROUP = "0228aef5-0a09-369a-b848-349567572fa5"
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
@@ -52,10 +52,12 @@ class FakeLidarr:
 class FakeMB:
     """Matches every record to its title (as a stand-in ID); None for titles in `missing`."""
 
-    def __init__(self, missing=()):
-        self.missing = set(missing)
+    def __init__(self, missing=(), busy=()):
+        self.missing, self.busy = set(missing), set(busy)
 
     async def album_id(self, item):
+        if item.title in self.busy:
+            raise MusicBrainzUnavailable("503")
         if item.title in self.missing:
             return None
         item.metadata_ = {**(item.metadata_ or {}), ALBUM_KEY: item.title}
@@ -145,3 +147,13 @@ def test_batch_respects_limit_and_skips_done_records():
     counts, _ = _run(items, lidarr, limit=3)
     assert counts["requested"] == 3
     assert lidarr.requested == ["0", "1", "2"]
+
+
+def test_batch_pauses_when_musicbrainz_busy_without_skipping():
+    a, b, c = _vinyl("A"), _vinyl("B"), _vinyl("C")
+    lidarr = FakeLidarr()
+    counts, _ = _run([a, b, c], lidarr, FakeMB(busy={"B"}))
+    assert counts == {"requested": 1, "no_match": 0, "lidarr_lookup": 0}
+    assert lidarr.requested == ["A"]
+    assert dc.SKIPPED_KEY not in b.metadata_  # tried again next run, not parked for a week
+    assert dc.is_due(b, NOW) and dc.is_due(c, NOW)

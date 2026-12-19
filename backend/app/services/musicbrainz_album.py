@@ -23,10 +23,16 @@ log = logging.getLogger(__name__)
 
 ALBUM_KEY = "musicbrainz_album_id"
 MIN_SCORE = 95
-BUDGET_SECONDS = 20
+BUDGET_SECONDS = 45
+# MusicBrainz answers 503 when it's busy; back off a little longer each time
+RETRIES_WHEN_BUSY = 3
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # Discogs tells same-named artists apart as "Nirvana (2)"; MusicBrainz doesn't
 DISCOGS_SUFFIX = re.compile(r"\s*\(\d+\)$")
+
+
+class MusicBrainzUnavailable(Exception):
+    """MusicBrainz couldn't answer (busy, timeout, network): try again later, not "no match"."""
 
 
 def cached_album_id(item: CollectionItem) -> str | None:
@@ -56,8 +62,10 @@ class MusicBrainz:
     async def _get(self, client: httpx.AsyncClient, path: str, params: dict) -> dict | None:
         """JSON, or None when MusicBrainz has nothing at that path (404)."""
         response = await client.get(path, params={**params, "fmt": "json"})
-        if response.status_code == 503:
-            await asyncio.sleep(self.pause)
+        for attempt in range(RETRIES_WHEN_BUSY):
+            if response.status_code != 503:
+                break
+            await asyncio.sleep(self.pause * (attempt + 2))
             response = await client.get(path, params={**params, "fmt": "json"})
         await asyncio.sleep(self.pause)
         if response.status_code == 404:
@@ -109,15 +117,19 @@ class MusicBrainz:
         return None, None
 
     async def album_id(self, item: CollectionItem) -> str | None:
-        """Cached, else looked up and cached on item.metadata_. None when no match."""
+        """Cached, else looked up and cached on item.metadata_. None when no match.
+
+        Raises MusicBrainzUnavailable when MusicBrainz couldn't be asked, so a busy
+        moment isn't mistaken for a record MusicBrainz doesn't know.
+        """
         cached = cached_album_id(item)
         if cached:
             return cached
         try:
             found, source = await asyncio.wait_for(self._find(item), BUDGET_SECONDS)
-        except Exception:  # noqa: BLE001 - network, timeout or odd JSON: no match this time
-            log.info("MusicBrainz album match failed for %s", item.id, exc_info=True)
-            return None
+        except Exception as exc:  # noqa: BLE001 - network, timeout, 5xx or odd JSON
+            log.info("MusicBrainz album lookup failed for %s", item.id, exc_info=True)
+            raise MusicBrainzUnavailable(str(exc) or type(exc).__name__) from exc
         if found:
             item.metadata_ = {**(item.metadata_ or {}), ALBUM_KEY: found, "musicbrainz_album_source": source}
         return found
