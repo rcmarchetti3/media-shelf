@@ -4,7 +4,15 @@ import uuid
 import httpx
 
 from app.models import CollectionItem
-from app.services.musicbrainz_album import ALBUM_KEY, MusicBrainz, cached_album_id, pick_release_group
+import pytest
+
+from app.services.musicbrainz_album import (
+    ALBUM_KEY,
+    MusicBrainz,
+    MusicBrainzUnavailable,
+    cached_album_id,
+    pick_release_group,
+)
 
 GROUP = "0228aef5-0a09-369a-b848-349567572fa5"
 
@@ -81,9 +89,41 @@ def test_cached_match_skips_network():
     assert seen == []
 
 
-def test_errors_mean_no_match():
+def test_network_error_is_unavailable_not_no_match():
     def boom(_request):
         raise httpx.ConnectError("down")
 
+    item = _item()
     mb = MusicBrainz(transport=httpx.MockTransport(boom))
-    assert asyncio.run(mb.album_id(_item())) is None
+    with pytest.raises(MusicBrainzUnavailable):
+        asyncio.run(mb.album_id(item))
+    assert ALBUM_KEY not in (item.metadata_ or {})
+
+
+def test_busy_is_retried_then_unavailable():
+    calls = []
+
+    def busy(request):
+        calls.append(request.url.path)
+        return httpx.Response(503)
+
+    mb = MusicBrainz(transport=httpx.MockTransport(busy))
+    with pytest.raises(MusicBrainzUnavailable):
+        asyncio.run(mb.album_id(_item()))
+    assert len(calls) == 4  # first try plus three retries
+
+
+def test_busy_then_answer_matches():
+    answers = iter([httpx.Response(503), httpx.Response(503)])
+
+    def flaky(request):
+        response = next(answers, None)
+        if response is not None:
+            return response
+        if request.url.path.endswith("/release-group"):
+            return httpx.Response(200, json={"release-groups": [{"id": "g1", "score": 100}]})
+        return httpx.Response(404)
+
+    item = _item()
+    mb = MusicBrainz(transport=httpx.MockTransport(flaky))
+    assert asyncio.run(mb.album_id(item)) == "g1"

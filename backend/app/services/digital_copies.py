@@ -18,7 +18,7 @@ from app.database import async_session
 from app.models.collection_item import CollectionItem
 from app.models.user import User
 from app.services.external.lidarr import AlbumNotFound, LidarrClient, LidarrError
-from app.services.musicbrainz_album import MusicBrainz, cached_album_id
+from app.services.musicbrainz_album import MusicBrainz, MusicBrainzUnavailable, cached_album_id
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +84,11 @@ async def run_batch(db: AsyncSession, lidarr, musicbrainz, now: datetime | None 
     now = now or datetime.now(timezone.utc)
     counts = {"requested": 0, "no_match": 0, "lidarr_lookup": 0}
     for item in await due_items(db, now, limit):
-        mbid = await musicbrainz.album_id(item)
+        try:
+            mbid = await musicbrainz.album_id(item)
+        except MusicBrainzUnavailable:
+            log.info("MusicBrainz busy or unreachable; digital copies paused until the next run")
+            break  # nothing noted: the record is tried again next run
         if mbid is None:
             _note(item, **{SKIPPED_KEY: now.isoformat(), SKIP_REASON_KEY: "no_match"})
             counts["no_match"] += 1
