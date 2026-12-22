@@ -112,6 +112,21 @@ def _show_details(data: dict) -> dict:
     }
 
 
+def _signals(data: dict) -> dict:
+    """What a title has in common with others, for matching it to someone's taste.
+    ``makers``: directors or creators. Movies and shows file keywords differently."""
+    credits = data.get("credits") or {}
+    keywords = data.get("keywords") or {}
+    makers = [c.get("name") for c in credits.get("crew", []) if c.get("job") == "Director"]
+    makers += [c.get("name") for c in data.get("created_by") or []]
+    return {
+        "makers": [n for n in makers if n],
+        "cast": [c["name"] for c in credits.get("cast", [])[:6] if c.get("name")],
+        "keywords": [k["name"] for k in keywords.get("keywords") or keywords.get("results") or [] if k.get("name")],
+        "language": data.get("original_language") or "",
+    }
+
+
 class TMDBClient(BaseAPIClient):
     def __init__(self, rate_limit: float = 0.25):  # ~40 req/10sec
         super().__init__(
@@ -198,22 +213,22 @@ class TMDBClient(BaseAPIClient):
         """Details, plus every country's dated releases (theaters, digital, TV)."""
         data = await self.get(
             f"/movie/{movie_id}",
-            params=self._params({"append_to_response": "credits,release_dates"}),
+            params=self._params({"append_to_response": "credits,keywords,release_dates"}),
         )
-        return _movie_details(data), (data.get("release_dates") or {}).get("results", [])
+        return {**_movie_details(data), "signals": _signals(data)}, (data.get("release_dates") or {}).get("results", [])
 
     async def show_with_seasons(self, show_id: str) -> tuple[dict, list[dict]]:
         """Details, plus each season's number and premiere date."""
         data = await self.get(
             f"/tv/{show_id}",
-            params=self._params({"append_to_response": "credits"}),
+            params=self._params({"append_to_response": "credits,keywords"}),
         )
         seasons = list(data.get("seasons") or [])
         upcoming = data.get("next_episode_to_air") or {}
         if upcoming.get("episode_number") == 1:
             # Often dated before the season itself is
             seasons.append({"season_number": upcoming.get("season_number"), "air_date": upcoming.get("air_date")})
-        return _show_details(data), seasons
+        return {**_show_details(data), "signals": _signals(data)}, seasons
 
 
 tmdb_client = TMDBClient()

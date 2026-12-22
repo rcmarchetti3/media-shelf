@@ -8,6 +8,7 @@ import { upcomingLine, upcomingNote, upcomingTag } from "@/lib/upcoming";
 import type { CollectionItem, StreamingService, UpcomingItem, UpcomingResponse } from "@/lib/types";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
 import { DownloadButton } from "@/components/DownloadButton";
+import { Segmented } from "@/components/Segmented";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 type ShelfUpcoming = UpcomingItem & { id: string; tag: string; note: string };
 
+type Order = "match" | "date";
+const ORDERS: { value: Order; label: string }[] = [
+  { value: "match", label: "Best for you" },
+  { value: "date", label: "By date" },
+];
+
 function upcomingKey(u: UpcomingItem): string {
   return `${u.media_type}:${u.external_id}`;
 }
@@ -32,6 +39,7 @@ export function ComingSoonShelf({ mediaType, onAdded }: { mediaType: string; onA
   const [data, setData] = useState<UpcomingResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [order, setOrder] = useState<Order>("match");
   const [showAll, setShowAll] = useState(false);
   const [hidden, setHidden] = useState(0);
   const [choosing, setChoosing] = useState(false);
@@ -136,7 +144,13 @@ export function ComingSoonShelf({ mediaType, onAdded }: { mediaType: string; onA
   if (data && !data.configured) return null;
 
   const picked = data?.services.filter((s) => s.selected) ?? [];
-  const items: ShelfUpcoming[] = (data?.items ?? []).map((u) => ({
+  const tailored = data?.items.some((u) => u.match) ?? false;
+  // The server sends date order; sorting is stable, so ties and the rest stay in it
+  const ordered =
+    tailored && order === "match"
+      ? [...(data?.items ?? [])].sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0))
+      : (data?.items ?? []);
+  const items: ShelfUpcoming[] = ordered.map((u) => ({
     ...u,
     id: upcomingKey(u),
     tag: upcomingTag(u),
@@ -169,6 +183,12 @@ export function ComingSoonShelf({ mediaType, onAdded }: { mediaType: string; onA
           </div>
         )}
       </div>
+
+      {tailored && (
+        <div className="mb-3">
+          <Segmented label="Order" options={ORDERS} value={order} onChange={setOrder} />
+        </div>
+      )}
 
       {data && data.unavailable.length > 0 && (
         <p className="mb-3 text-sm text-muted-foreground">
@@ -241,6 +261,12 @@ export function ComingSoonShelf({ mediaType, onAdded }: { mediaType: string; onA
                   </p>
                 </div>
               </div>
+              {selected.match && !selected.item_id && (
+                <p className="border-l-2 border-primary pl-3 text-sm">
+                  <span className="font-medium text-primary">Why: </span>
+                  {selected.match.reason}
+                </p>
+              )}
               {selected.item_id ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm">

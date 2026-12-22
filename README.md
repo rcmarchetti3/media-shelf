@@ -130,6 +130,7 @@ Open Movies, TV Shows or Documentaries and choose **Pick your services**. Each s
 
 - Shows are matched by network and include new seasons. Movies are matched by the service's own studio, plus anything TMDB already lists as streaming there.
 - TMDB has no announced date for when a studio's theatrical film reaches a service, so those only appear once they're listed. Films with only a theater date say so.
+- The best fits for your library come first, each with a reason: shows you have, people behind titles you rate highly, shared themes, then genres. No AI model is needed. **By date** puts them back in release order.
 - **Not interested** hides a title here and in For You.
 - Lists refresh about twice a day.
 

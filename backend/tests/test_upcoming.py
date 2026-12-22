@@ -13,7 +13,6 @@ from app.services.upcoming import (
     BY_KEY,
     PREF_KEY,
     as_candidate,
-    best_matches,
     build_service,
     chosen,
     coming_soon,
@@ -203,15 +202,6 @@ def test_personalize_keeps_new_seasons_but_not_seen_or_dropped():
     got = personalize(entries, items, passed={("movie", "3"), ("movie", "4")})
     assert [(e["external_id"], e["status"]) for e in got] == [("1", "want_to_watch"), ("5", "watching"), ("7", None)]
     assert got[0]["item_id"] == items[0].id and got[2]["item_id"] is None
-
-
-def test_best_matches_follow_liked_genres_and_skip_what_they_have():
-    entries = personalize(
-        [entry(movie("1", genres=["Romance"])), entry(movie("2", genres=["Crime"])), entry(movie("3", genres=["Crime"])),
-         entry(movie("4", genres=["Western"]))],
-        [item("3", genres=["Crime"])], set())
-    library = [item("8", status="watched", rating=5, genres=["Crime"]), item("9", status="watched", genres=["Romance"])]
-    assert [e["external_id"] for e in best_matches(entries, library, 6)] == ["2", "1"]
 
 
 def test_candidate_line_tells_the_model_when_and_where(cache):

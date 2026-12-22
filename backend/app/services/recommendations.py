@@ -19,7 +19,7 @@ from app.config import settings
 from app.models.collection_item import CollectionItem
 from app.models.recommendation_feedback import RecommendationFeedback
 from app.models.user import User
-from app.services import upcoming
+from app.services import upcoming, upcoming_taste
 from app.services.external.claude import claude_client
 from app.services.external.discogs import discogs_client
 from app.services.external.googlebooks import googlebooks_client
@@ -168,7 +168,9 @@ async def _upcoming_candidates(
     entries, _ = await upcoming.coming_soon(keys)
     passed = {(catalog_type(f.media_type), f.external_id) for f in feedback}
     mine = upcoming.personalize(entries, items, passed)
-    return [upcoming.as_candidate(e) for e in upcoming.best_matches(mine, items, UPCOMING_CANDIDATES)]
+    matched = await upcoming_taste.tailor([e for e in mine if e["item_id"] is None], items)
+    best = sorted((e for e in matched if e["match"]), key=lambda e: e["match"]["score"], reverse=True)
+    return [upcoming.as_candidate(e) for e in best[:UPCOMING_CANDIDATES]]
 
 
 SUGGESTIONS_PER_TYPE = 4

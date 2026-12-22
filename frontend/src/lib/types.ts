@@ -120,6 +120,8 @@ export interface UpcomingItem extends UpcomingInfo {
   /** Set when it's already in your collection. */
   item_id: string | null;
   status: string | null;
+  /** How well it fits your library, and why; null when it doesn't stand out. */
+  match: { score: number; reason: string } | null;
 }
 
 export interface StreamingService {

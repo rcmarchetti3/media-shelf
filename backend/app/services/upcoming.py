@@ -14,7 +14,6 @@ everyone; what a person already has or waved off is applied when they ask.
 
 import asyncio
 import logging
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -25,7 +24,6 @@ from app.config import settings
 from app.models.collection_item import CollectionItem
 from app.services.external.tmdb import TMDBClient
 from app.services.plays import WANT_STATUSES
-from app.services.taste import item_genres
 from app.services.tmdb_genres import catalog_type
 
 log = logging.getLogger(__name__)
@@ -317,26 +315,6 @@ def personalize(
             continue
         out.append({**e, "item_id": item.id if item else None, "status": item.status if item else None})
     return out
-
-
-def best_matches(entries: list[dict], items: list[CollectionItem], n: int) -> list[dict]:
-    """The new-to-them entries whose genres they like most, for For You's candidates."""
-    liked: dict[str, Counter] = {}
-    for i in items:
-        if i.status == "dropped" or i.media_type not in ("movie", "documentary", "show"):
-            continue
-        weight = 3 if (i.rating or 0) >= 4 or i.is_favorite else 1
-        genres = liked.setdefault(catalog_type(i.media_type), Counter())
-        for g in item_genres(i):
-            genres[g] += weight
-
-    def score(e: dict) -> float:
-        genres = e["metadata"].get("genres") or []
-        counts = liked.get(catalog_type(e["media_type"]), Counter())
-        return sum(counts[g] for g in genres) / len(genres) if genres else 0.0
-
-    fresh = [e for e in entries if e.get("item_id") is None and score(e) > 0]
-    return sorted(fresh, key=score, reverse=True)[:n]
 
 
 def as_candidate(e: dict) -> dict:
