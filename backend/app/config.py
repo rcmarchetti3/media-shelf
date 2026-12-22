@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     REGISTRATION_INVITE_CODE: str = ""
     DISCOGS_TOKEN: str = ""
     TMDB_API_KEY: str = ""
+    # Country for "Coming soon" release dates and streaming services (ISO 3166-1)
+    WATCH_REGION: str = "US"
     GOOGLE_BOOKS_API_KEY: str = ""
     IGDB_CLIENT_ID: str = ""
     IGDB_CLIENT_SECRET: str = ""

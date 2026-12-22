@@ -36,7 +36,12 @@ export function getStatusClass(status: string | null): string {
 
 /** Anything that can sit on a shelf: a collection item, or a recommendation not owned yet. */
 export type ShelfEntry = Pick<CollectionItem, "id" | "title" | "image_url" | "media_type"> &
-  Partial<Pick<CollectionItem, "status" | "rating">>;
+  Partial<Pick<CollectionItem, "status" | "rating">> & {
+    /** Second line of the overlay, instead of the media type. */
+    note?: string;
+    /** Short label always shown on the cover (e.g. a release date). */
+    tag?: string;
+  };
 
 type ShelfItemProps = {
   item: ShelfEntry;
@@ -60,7 +65,11 @@ export function ShelfItem({ item, onClick, onSelect, action }: ShelfItemProps) {
       </div>
       <div className="item-info">
         <div className="item-title">{item.title}</div>
-        <div className="item-meta capitalize">{item.media_type}</div>
+        {item.note ? (
+          <div className="item-meta">{item.note}</div>
+        ) : (
+          <div className="item-meta capitalize">{item.media_type}</div>
+        )}
         {renderStars(item.rating ?? null)}
       </div>
     </>
@@ -70,6 +79,11 @@ export function ShelfItem({ item, onClick, onSelect, action }: ShelfItemProps) {
     return (
       <button type="button" className={`${className} text-left`} onClick={() => onSelect(item)}>
         {contents}
+        {item.tag && (
+          <span className="shelf-item-action rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground">
+            {item.tag}
+          </span>
+        )}
       </button>
     );
   }

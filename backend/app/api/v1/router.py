@@ -10,6 +10,7 @@ from app.api.v1.tuneshine.router import router as tuneshine_router
 from app.api.v1.recommendations.router import router as recommendations_router
 from app.api.v1.search.router import router as search_router
 from app.api.v1.turntable.router import router as turntable_router
+from app.api.v1.upcoming.router import router as upcoming_router
 from app.api.v1.users.router import router as users_router
 from app.api.v1.watch.router import router as watch_router
 from app.api.v1.now.router import public_router as public_now_router
@@ -27,6 +28,7 @@ api_v1_router.include_router(digital_copies_router, prefix="/digital-copies", ta
 api_v1_router.include_router(plays_router, prefix="/plays", tags=["plays"])
 api_v1_router.include_router(tuneshine_router, prefix="/tuneshine", tags=["tuneshine"])
 api_v1_router.include_router(turntable_router, prefix="/turntable", tags=["turntable"])
+api_v1_router.include_router(upcoming_router, prefix="/upcoming", tags=["upcoming"])
 api_v1_router.include_router(users_router, prefix="/users", tags=["users"])
 api_v1_router.include_router(watch_router, prefix="/watch", tags=["watch"])
 api_v1_router.include_router(year_router, prefix="/year", tags=["year"])

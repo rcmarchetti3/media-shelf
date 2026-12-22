@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.collection_item import CollectionItem
 from app.models.recommendation_feedback import RecommendationFeedback
+from app.models.user import User
+from app.services import upcoming
 from app.services.external.claude import claude_client
 from app.services.external.discogs import discogs_client
 from app.services.external.googlebooks import googlebooks_client
@@ -27,11 +29,14 @@ from app.services.external.rawg import rawg_client
 from app.services.external.tmdb import tmdb_client
 from app.services.plays import WANT_STATUSES
 from app.services.taste import LABELS, taste_profile
+from app.services.tmdb_genres import catalog_type
 from app.services.taste import creator as _creator  # noqa: F401  (re-exported; Turntable uses it)
 
 TMDB_SEEDS_PER_TYPE = 3
 TMDB_RECS_PER_SEED = 4
-MAX_CANDIDATES = 40
+UPCOMING_CANDIDATES = 6
+# Room for the coming-soon titles on top of the 40 from everywhere else
+MAX_CANDIDATES = 40 + UPCOMING_CANDIDATES
 MAX_PICKS = 10
 # Most recent feedback titles put in prompts; older ones still filter, just silently
 FEEDBACK_IN_PROMPT = 20
@@ -107,6 +112,9 @@ def _candidate_line(n: int, c: dict) -> str:
         line += f" ({c['year']})"
     if c.get("because"):
         line += f" — similar to {c['because']}"
+    if c.get("upcoming"):
+        when = upcoming.when_text(c["upcoming"])
+        line += f" — {when}; {', '.join((c['metadata'].get('genres') or [])[:3])}"
     return line
 
 
@@ -147,6 +155,20 @@ async def _tmdb_candidates(items: list[CollectionItem], rng: random.Random) -> l
                 continue
             candidates += [{**r, "because": seed.title} for r in recs[:TMDB_RECS_PER_SEED]]
     return candidates
+
+
+async def _upcoming_candidates(
+    db: AsyncSession, user_id: uuid.UUID, items: list[CollectionItem], feedback: list[RecommendationFeedback]
+) -> list[dict]:
+    """What's coming to their streaming services that best fits the genres they like."""
+    user = await db.get(User, user_id)
+    keys = upcoming.chosen(user.preferences if user else None)
+    if not keys or not upcoming.client.is_configured:
+        return []
+    entries, _ = await upcoming.coming_soon(keys)
+    passed = {(catalog_type(f.media_type), f.external_id) for f in feedback}
+    mine = upcoming.personalize(entries, items, passed)
+    return [upcoming.as_candidate(e) for e in upcoming.best_matches(mine, items, UPCOMING_CANDIDATES)]
 
 
 SUGGESTIONS_PER_TYPE = 4
@@ -261,6 +283,8 @@ async def build_recommendations(
     verified_count = len(candidates)
 
     # 2. Real candidates for film/TV straight from TMDB
+    #    (what's coming to their streaming services first, so the cap can't drop it)
+    candidates += await _upcoming_candidates(db, user_id, items, feedback)
     candidates += await _tmdb_candidates(items, rng)
 
     # 3. Drop owned and duplicate candidates

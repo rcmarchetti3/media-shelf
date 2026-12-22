@@ -22,6 +22,7 @@ from datetime import datetime
 from app.models.collection_item import CollectionItem
 from app.services.recommendations import clean_reason
 from app.services.taste import creator, item_genres
+from app.services.tmdb_genres import catalog_type
 
 KINDS: dict[str, tuple[str, ...]] = {
     "any": ("movie", "documentary", "show"),
@@ -292,11 +293,6 @@ def validate_list_picks(raw: dict, pool: list[Title], limit: int) -> list[tuple[
 
 def norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
-
-
-def catalog_type(media_type: str) -> str:
-    """TMDB has movies and tv; documentaries are movies there."""
-    return "show" if media_type == "show" else "movie"
 
 
 def suggestions(raw: dict, kind: str) -> list[dict]:

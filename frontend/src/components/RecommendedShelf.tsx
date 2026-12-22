@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { getStatusLabel, getWantStatusForType } from "@/lib/statuses";
+import { upcomingLine, upcomingTag } from "@/lib/upcoming";
 import type { Recommendation, RecommendationsResponse } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -175,6 +176,7 @@ export function RecommendedShelf({ fallback = null }: { fallback?: ReactNode }) 
   const picks: ShelfRec[] = data.recommendations.map((r) => ({
     ...r,
     id: `${r.media_type}:${r.external_id}`,
+    tag: r.upcoming && upcomingTag(r.upcoming),
   }));
 
   return (
@@ -243,6 +245,7 @@ export function RecommendedShelf({ fallback = null }: { fallback?: ReactNode }) 
                     </Badge>
                     {selected.year && <Badge variant="secondary">{selected.year}</Badge>}
                   </div>
+                  {selected.upcoming && <p className="text-sm">{upcomingLine(selected.upcoming)}</p>}
                   {facts && <p className="text-sm text-muted-foreground">{facts}</p>}
                 </div>
               </div>

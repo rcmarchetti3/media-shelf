@@ -7,9 +7,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShelfGrid } from "@/components/ShelfGrid";
+import { ComingSoonShelf } from "@/components/ComingSoonShelf";
 import { DownloadButton } from "@/components/DownloadButton";
 import { useAuth } from "@/lib/auth";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
+import { hasUpcoming } from "@/lib/upcoming";
 import {
   Select,
   SelectContent,
@@ -272,6 +274,10 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
       ? ALL_STATUSES.filter((s) => s.value === "all" || WANT_STATUSES.includes(s.value))
       : ALL_STATUSES;
 
+  // Only when browsing a section, not while searching or filtering it
+  const showComingSoon =
+    hasUpcoming(mediaType) && page === 1 && !q && !isFav && statusFilter === "all";
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -285,6 +291,8 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
           <Button className="w-full sm:w-auto">Add Items</Button>
         </Link>
       </div>
+
+      {showComingSoon && <ComingSoonShelf key={mediaType} mediaType={mediaType} onAdded={fetchItems} />}
 
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <form onSubmit={handleSearch} className="flex gap-2 w-full sm:w-auto">

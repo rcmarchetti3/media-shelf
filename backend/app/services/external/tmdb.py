@@ -43,11 +43,80 @@ def _show_result(item: dict) -> dict:
     }
 
 
+def _movie_details(data: dict) -> dict:
+    poster = data.get("poster_path", "")
+    backdrop = data.get("backdrop_path", "")
+    credits = data.get("credits", {})
+
+    director = next(
+        (c.get("name", "") for c in credits.get("crew", []) if c.get("job") == "Director"),
+        "",
+    )
+    cast = [
+        {"name": c.get("name", ""), "character": c.get("character", "")}
+        for c in credits.get("cast", [])[:10]
+    ]
+    genres = [g.get("name", "") for g in data.get("genres", [])]
+
+    return {
+        "external_id": str(data.get("id", "")),
+        "title": data.get("title", ""),
+        "image_url": f"{IMAGE_BASE}{poster}" if poster else "",
+        "media_type": "movie",
+        "metadata": {
+            "tmdb_id": data.get("id"),
+            "overview": data.get("overview", ""),
+            "release_date": data.get("release_date", ""),
+            "runtime": data.get("runtime"),
+            "genres": genres,
+            "director": director,
+            "cast": cast,
+            "vote_average": data.get("vote_average", 0),
+            "backdrop_url": f"{IMAGE_BASE}{backdrop}" if backdrop else "",
+            "budget": data.get("budget", 0),
+            "revenue": data.get("revenue", 0),
+            "tagline": data.get("tagline", ""),
+        },
+    }
+
+
+def _show_details(data: dict) -> dict:
+    poster = data.get("poster_path", "")
+    backdrop = data.get("backdrop_path", "")
+    genres = [g.get("name", "") for g in data.get("genres", [])]
+    networks = [n.get("name", "") for n in data.get("networks", [])]
+    credits = data.get("credits", {})
+    cast = [
+        {"name": c.get("name", ""), "character": c.get("character", "")}
+        for c in credits.get("cast", [])[:10]
+    ]
+
+    return {
+        "external_id": str(data.get("id", "")),
+        "title": data.get("name", ""),
+        "image_url": f"{IMAGE_BASE}{poster}" if poster else "",
+        "media_type": "show",
+        "metadata": {
+            "tmdb_id": data.get("id"),
+            "overview": data.get("overview", ""),
+            "first_air_date": data.get("first_air_date", ""),
+            "status": data.get("status", ""),
+            "genres": genres,
+            "networks": networks,
+            "seasons_count": data.get("number_of_seasons", 0),
+            "episodes_count": data.get("number_of_episodes", 0),
+            "vote_average": data.get("vote_average", 0),
+            "backdrop_url": f"{IMAGE_BASE}{backdrop}" if backdrop else "",
+            "cast": cast,
+        },
+    }
+
+
 class TMDBClient(BaseAPIClient):
-    def __init__(self):
+    def __init__(self, rate_limit: float = 0.25):  # ~40 req/10sec
         super().__init__(
             base_url="https://api.themoviedb.org/3",
-            rate_limit=0.25,  # ~40 req/10sec
+            rate_limit=rate_limit,
         )
 
     @property
@@ -101,77 +170,50 @@ class TMDBClient(BaseAPIClient):
             f"/movie/{movie_id}",
             params=self._params({"append_to_response": "credits"}),
         )
-
-        poster = data.get("poster_path", "")
-        backdrop = data.get("backdrop_path", "")
-        credits = data.get("credits", {})
-
-        director = next(
-            (c.get("name", "") for c in credits.get("crew", []) if c.get("job") == "Director"),
-            "",
-        )
-        cast = [
-            {"name": c.get("name", ""), "character": c.get("character", "")}
-            for c in credits.get("cast", [])[:10]
-        ]
-        genres = [g.get("name", "") for g in data.get("genres", [])]
-
-        return {
-            "external_id": str(data.get("id", "")),
-            "title": data.get("title", ""),
-            "image_url": f"{IMAGE_BASE}{poster}" if poster else "",
-            "media_type": "movie",
-            "metadata": {
-                "tmdb_id": data.get("id"),
-                "overview": data.get("overview", ""),
-                "release_date": data.get("release_date", ""),
-                "runtime": data.get("runtime"),
-                "genres": genres,
-                "director": director,
-                "cast": cast,
-                "vote_average": data.get("vote_average", 0),
-                "backdrop_url": f"{IMAGE_BASE}{backdrop}" if backdrop else "",
-                "budget": data.get("budget", 0),
-                "revenue": data.get("revenue", 0),
-                "tagline": data.get("tagline", ""),
-            },
-        }
+        return _movie_details(data)
 
     async def get_show(self, show_id: str) -> dict:
         data = await self.get(
             f"/tv/{show_id}",
             params=self._params({"append_to_response": "credits"}),
         )
+        return _show_details(data)
 
-        poster = data.get("poster_path", "")
-        backdrop = data.get("backdrop_path", "")
-        genres = [g.get("name", "") for g in data.get("genres", [])]
-        networks = [n.get("name", "") for n in data.get("networks", [])]
-        credits = data.get("credits", {})
-        cast = [
-            {"name": c.get("name", ""), "character": c.get("character", "")}
-            for c in credits.get("cast", [])[:10]
-        ]
+    # --- Coming soon (services/upcoming.py) ---
 
-        return {
-            "external_id": str(data.get("id", "")),
-            "title": data.get("name", ""),
-            "image_url": f"{IMAGE_BASE}{poster}" if poster else "",
-            "media_type": "show",
-            "metadata": {
-                "tmdb_id": data.get("id"),
-                "overview": data.get("overview", ""),
-                "first_air_date": data.get("first_air_date", ""),
-                "status": data.get("status", ""),
-                "genres": genres,
-                "networks": networks,
-                "seasons_count": data.get("number_of_seasons", 0),
-                "episodes_count": data.get("number_of_episodes", 0),
-                "vote_average": data.get("vote_average", 0),
-                "backdrop_url": f"{IMAGE_BASE}{backdrop}" if backdrop else "",
-                "cast": cast,
-            },
-        }
+    async def company_ids(self, name: str) -> list[int]:
+        """Every company with exactly this name; TMDB often lists one per country."""
+        data = await self.get("/search/company", params=self._params({"query": name}))
+        wanted = name.casefold()
+        return [c["id"] for c in data.get("results", []) if (c.get("name") or "").casefold() == wanted]
+
+    async def discover(self, media_type: str, filters: dict) -> list[str]:
+        """TMDB ids matching the filters, most popular first."""
+        kind = "movie" if media_type == "movie" else "tv"
+        params = {"include_adult": "false", "sort_by": "popularity.desc", **filters}
+        data = await self.get(f"/discover/{kind}", params=self._params(params))
+        return [str(r["id"]) for r in data.get("results", []) if r.get("id")]
+
+    async def movie_with_releases(self, movie_id: str) -> tuple[dict, list[dict]]:
+        """Details, plus every country's dated releases (theaters, digital, TV)."""
+        data = await self.get(
+            f"/movie/{movie_id}",
+            params=self._params({"append_to_response": "credits,release_dates"}),
+        )
+        return _movie_details(data), (data.get("release_dates") or {}).get("results", [])
+
+    async def show_with_seasons(self, show_id: str) -> tuple[dict, list[dict]]:
+        """Details, plus each season's number and premiere date."""
+        data = await self.get(
+            f"/tv/{show_id}",
+            params=self._params({"append_to_response": "credits"}),
+        )
+        seasons = list(data.get("seasons") or [])
+        upcoming = data.get("next_episode_to_air") or {}
+        if upcoming.get("episode_number") == 1:
+            # Often dated before the season itself is
+            seasons.append({"season_number": upcoming.get("season_number"), "air_date": upcoming.get("air_date")})
+        return _show_details(data), seasons
 
 
 tmdb_client = TMDBClient()

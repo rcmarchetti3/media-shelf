@@ -19,6 +19,11 @@ LOOKUP_TIMEOUT_SECONDS = 3.0
 TMDB_TYPES = {"movie": "movie", "documentary": "movie", "show": "show"}
 
 
+def catalog_type(media_type: str) -> str:
+    """TMDB has movies and tv; documentaries are movies there."""
+    return "show" if media_type == "show" else "movie"
+
+
 def needs_genres(media_type: str, metadata: dict) -> bool:
     return media_type in TMDB_TYPES and bool(metadata.get("tmdb_id")) and not metadata.get("genres")
 

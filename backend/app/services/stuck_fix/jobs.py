@@ -29,7 +29,7 @@ MAX_QUEUE_RECORDS = 25
 COMMAND_WAIT_SECONDS = 30
 COMMAND_POLL_SECONDS = 1.0
 _COMMAND_DONE = {"completed", "failed", "aborted", "cancelled", "orphaned"}
-SERVICE_FOR_TYPE = {"movie": "radarr", "show": "sonarr"}
+SERVICE_FOR_TYPE = {"movie": "radarr", "documentary": "radarr", "show": "sonarr"}
 _QUEUE_FIELDS = (
     "id", "title", "status", "trackedDownloadState", "trackedDownloadStatus", "statusMessages",
     "errorMessage", "downloadId", "outputPath", "size", "sizeleft", "protocol", "downloadClient",
