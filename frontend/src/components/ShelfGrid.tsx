@@ -8,6 +8,8 @@ type ShelfGridProps<T extends ShelfEntry> = {
   renderAction?: (item: T) => React.ReactNode;
   /** Show at most this many planks; extra items are dropped. Columns still follow the width. */
   maxRows?: number;
+  /** Told how many items maxRows leaves out, as the width changes. */
+  onHidden?: (count: number) => void;
 };
 
 function useColumns(containerRef: React.RefObject<HTMLDivElement | null>): number {
@@ -31,13 +33,18 @@ function useColumns(containerRef: React.RefObject<HTMLDivElement | null>): numbe
   return cols;
 }
 
-export function ShelfGrid<T extends ShelfEntry>({ items, onItemClick, onSelect, renderAction, maxRows }: ShelfGridProps<T>) {
+export function ShelfGrid<T extends ShelfEntry>({ items, onItemClick, onSelect, renderAction, maxRows, onHidden }: ShelfGridProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cols = useColumns(containerRef);
 
   // Chunk items into rows
   const rows: T[][] = [];
   const shown = maxRows ? items.slice(0, maxRows * cols) : items;
+  const hidden = items.length - shown.length;
+  useEffect(() => {
+    onHidden?.(hidden);
+  }, [hidden, onHidden]);
+
   for (let i = 0; i < shown.length; i += cols) {
     rows.push(shown.slice(i, i + cols));
   }

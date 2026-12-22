@@ -22,7 +22,7 @@ router = APIRouter()
 ItemState = Literal[
     "none", "requested", "downloading", "stuck", "available", "unknown", "unavailable"
 ]
-DOWNLOADABLE_TYPES = ("movie", "show")
+DOWNLOADABLE_TYPES = ("movie", "documentary", "show")
 
 
 def get_seerr_client() -> SeerrClient:
@@ -104,9 +104,9 @@ async def download_status(
     seerr_states, show_queue, movie_queue = await asyncio.gather(
         asyncio.gather(*(_state(i, seerr) for i in items)),
         _queue(sonarr) if has["show"] else nothing(),
-        _queue(radarr) if has["movie"] else nothing(),
+        _queue(radarr) if has["movie"] or has["documentary"] else nothing(),
     )
-    queues = {"show": show_queue, "movie": movie_queue}
+    queues = {"show": show_queue, "movie": movie_queue, "documentary": movie_queue}
     states: dict[str, ItemState] = {}
     progress: dict[str, dict] = {}
     for item, state in zip(items, seerr_states):

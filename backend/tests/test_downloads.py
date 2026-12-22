@@ -344,3 +344,11 @@ def test_apply_conflict_is_409(monkeypatch):
 
     monkeypatch.setattr(stuck_jobs, "start_apply", conflict)
     _expect(409, lambda: asyncio.run(apply_stuck_fix("j", current_user=Admin())))
+
+
+def test_documentaries_are_requested_and_tracked_as_movies():
+    doc = _item("documentary")
+    seerr, radarr = FakeSeerr(), FakeArr({"603": Progress(percent=40, timeleft=None, stuck=False)})
+    result = _status([doc], seerr, radarr=radarr)
+    assert result["states"] == {str(doc.id): "downloading"}
+    assert asyncio.run(request_download(doc.id, StubDB([doc]), Admin(), seerr)) == {"state": "requested"}

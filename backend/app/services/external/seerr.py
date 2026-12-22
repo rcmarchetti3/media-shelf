@@ -16,7 +16,8 @@ from app.config import settings
 
 DownloadState = Literal["none", "requested", "available"]
 
-_SEERR_TYPES = {"movie": "movie", "show": "tv"}
+# Documentaries are searched and saved as TMDB movies
+_SEERR_TYPES = {"movie": "movie", "documentary": "movie", "show": "tv"}
 
 
 class SeerrError(Exception):

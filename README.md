@@ -61,6 +61,7 @@ MediaShelf is a lightweight, Docker-based web app designed for small households 
 - **Collection Management** — Filter, sort, and browse by media type, status, rating, favorites, and tags
 - **Status Tracking** — Color-coded glow borders indicate item status at a glance (completed, in progress, wishlist, owned, dropped). Games get their own set: Playing, Want to Play, Beat, Dropped
 - **Responsive Shelf Layout** — Items fill the shelf width naturally, scaling from 2 columns on mobile to 6 on large monitors
+- **Coming Soon** — Pick your streaming services and Movies, TV Shows and Documentaries each get a shelf of what's on the way, ready to add to Up Next or download
 - **AI Recommendations** — Optional "Recommended for You" shelf built from what you rate highly and finish, using a local model (Ollama) or Claude. Mark picks as already seen or not interested and they shape the next run
 - **Household Support** — Multiple user accounts with admin/member roles; view each other's collections
 - **Invite-Only Sign-Up** — After the first (admin) account, new accounts need an invite code you set
@@ -78,6 +79,7 @@ The dashboard can show a **Recommended for You** shelf. It's off until you point
 1. Your top-rated, favorited and finished items in each media type become a taste profile.
 2. Candidates come from real catalogs only:
    - TMDB's own recommendations for your favorite films and shows;
+   - titles coming to the streaming services you picked, in the genres you like;
    - model suggestions for music, books and games, kept only if they match a real Discogs, Google Books, IGDB or RAWG result.
 3. The model picks 10 and writes a one-line reason that names something in your library.
 
@@ -122,9 +124,20 @@ This uses Claude Opus 5.5 and costs roughly $0.05 per run.
 
 ---
 
+## Coming Soon
+
+Open Movies, TV Shows or Documentaries and choose **Pick your services**. Each section then has a shelf of what's due on them in the next six months, plus anything from the last two weeks. It needs `TMDB_API_KEY`.
+
+- Shows are matched by network and include new seasons. Movies are matched by the service's own studio, plus anything TMDB already lists as streaming there.
+- TMDB has no announced date for when a studio's theatrical film reaches a service, so those only appear once they're listed. Films with only a theater date say so.
+- **Not interested** hides a title here and in For You.
+- Lists refresh about twice a day.
+
+---
+
 ## Downloads via Seerr (optional)
 
-If you run [Seerr](https://docs.seerr.dev) (or Overseerr) in front of Sonarr and Radarr, Up Next shows a **Download** button on movies and shows. Clicking it files a Seerr request by TMDB ID (all seasons for shows) under the API key's account, so it is auto-approved for an admin. The button then reads *Requested* or *Available*. Only admin MediaShelf accounts see it.
+If you run [Seerr](https://docs.seerr.dev) (or Overseerr) in front of Sonarr and Radarr, Up Next shows a **Download** button on movies, documentaries and shows. Clicking it files a Seerr request by TMDB ID (all seasons for shows) under the API key's account, so it is auto-approved for an admin. The button then reads *Requested* or *Available*. Only admin MediaShelf accounts see it.
 
 ```env
 SEERR_URL=http://<seerr-host>:5055
@@ -190,6 +203,7 @@ Edit `.env` and set:
 | `POSTGRES_PASSWORD` | Yes | Database password (change from default) |
 | `SECRET_KEY` | Yes | Random string for JWT signing — generate with `openssl rand -hex 32` |
 | `DISCOGS_TOKEN` | No | Discogs personal access token for vinyl search |
+| `WATCH_REGION` | No | Country code for Coming soon dates and streaming services (default `US`) |
 | `TMDB_API_KEY` | No | TMDB API key for movie/show/documentary search |
 | `GOOGLE_BOOKS_API_KEY` | No | Google Books API key for book/audiobook search |
 | `IGDB_CLIENT_ID` / `IGDB_CLIENT_SECRET` | No | Twitch developer app credentials for IGDB game search (preferred: real box art) |

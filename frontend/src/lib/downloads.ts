@@ -19,7 +19,7 @@ export type DownloadStatus = {
   fix_enabled?: boolean;
 };
 
-export const DOWNLOADABLE_TYPES = ["movie", "show"];
+export const DOWNLOADABLE_TYPES = ["movie", "documentary", "show"];
 
 /** States that can still change on their own, so are worth re-checking. */
 export const ACTIVE_STATES: DownloadState[] = ["requested", "downloading", "stuck"];

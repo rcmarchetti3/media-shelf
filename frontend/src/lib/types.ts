@@ -101,10 +101,47 @@ export interface CustomField {
   created_at: string;
 }
 
+export interface UpcomingInfo {
+  /** YYYY-MM-DD */
+  date: string;
+  /** "digital": a theatrical film's home release; "theaters": no home date announced yet. */
+  date_kind: "streaming" | "digital" | "theaters";
+  services: string[];
+  season: number | null;
+}
+
+export interface UpcomingItem extends UpcomingInfo {
+  external_id: string;
+  media_type: MediaType;
+  title: string;
+  year: string | null;
+  image_url: string | null;
+  metadata: Record<string, unknown>;
+  /** Set when it's already in your collection. */
+  item_id: string | null;
+  status: string | null;
+}
+
+export interface StreamingService {
+  key: string;
+  name: string;
+  selected: boolean;
+}
+
+export interface UpcomingResponse {
+  configured: boolean;
+  services: StreamingService[];
+  items: UpcomingItem[];
+  /** Services that couldn't be looked up just now. */
+  unavailable: string[];
+  can_download: boolean;
+}
+
 /** A saved AI pick: a real catalog result plus the model's one-line reason. */
 export interface Recommendation extends SearchResult {
   reason: string;
   because: string | null; // the library title TMDB based a film/TV pick on
+  upcoming?: UpcomingInfo; // set when it's coming to one of your streaming services
 }
 
 export interface RecommendationsResponse {
