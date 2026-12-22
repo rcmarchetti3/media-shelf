@@ -2,7 +2,7 @@
 
 TMDB's "where to watch" data mostly covers titles that are already out, so an
 upcoming title is tied to a service by who makes it: a show by its network
-(Netflix, HBO), a movie by its studio (Netflix, Apple Original Films). Movies
+(Netflix, HBO), a movie by its studio (Netflix, Apple Studios). Movies
 "where to watch" does list are added to those. Studio films that reach a
 service months after theaters have no announced date there, so they're not
 guessed at.
@@ -39,19 +39,21 @@ class Service:
     name: str
     networks: tuple[int, ...]  # TMDB network ids, for shows
     providers: tuple[int, ...]  # TMDB watch-provider ids, for movies already listed
-    studios: tuple[str, ...]  # company names, looked up on TMDB, for movies
+    # Company names, looked up on TMDB, for movies. Empty: TMDB has none for the
+    # service, so its movies come from where-to-watch alone
+    studios: tuple[str, ...]
 
 
 SERVICES = (
     Service("netflix", "Netflix", (213,), (8, 1796), ("Netflix",)),
     Service("prime", "Prime Video", (1024,), (9, 2100), ("Amazon Studios", "Amazon MGM Studios")),
-    Service("disney", "Disney+", (2739,), (337,), ("Disney+",)),
-    Service("hulu", "Hulu", (453,), (15,), ("Hulu", "Hulu Originals")),
+    Service("disney", "Disney+", (2739,), (337,), ("Disney Branded Television", "Disney Television Animation")),
+    Service("hulu", "Hulu", (453,), (15,), ()),
     # HBO's own shows are filed under HBO, not the app
-    Service("hbo", "HBO Max", (49, 3186, 6783, 8304), (1899,), ("HBO", "HBO Films", "HBO Max")),
-    Service("apple", "Apple TV", (2552,), (350,), ("Apple Studios", "Apple Original Films")),
+    Service("hbo", "HBO Max", (49, 3186, 6783, 8304), (1899,), ("HBO", "HBO Films", "HBO Max", "HBO Sports Documentaries")),
+    Service("apple", "Apple TV", (2552,), (350,), ("Apple Studios",)),
     Service("paramount", "Paramount+", (4330, 6631), (2303, 2616), ("Paramount+",)),
-    Service("peacock", "Peacock", (3353,), (386, 387), ("Peacock", "Peacock Originals")),
+    Service("peacock", "Peacock", (3353,), (386, 387), ()),
 )
 BY_KEY = {s.key: s for s in SERVICES}
 
@@ -70,7 +72,7 @@ THEATERS, DIGITAL, TV = (2, 3), 4, 6  # TMDB release types
 
 # Its own client: a build makes dozens of lookups, and shouldn't queue up in
 # front of someone's search. TMDB allows about 40 requests a second.
-client = TMDBClient(rate_limit=0.05)
+client = TMDBClient(rate_limit=0.03)
 
 
 def _date(value) -> date | None:
