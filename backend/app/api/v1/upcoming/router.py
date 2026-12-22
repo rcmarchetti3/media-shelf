@@ -14,7 +14,7 @@ from app.dependencies import get_current_user
 from app.models.collection_item import CollectionItem
 from app.models.recommendation_feedback import RecommendationFeedback
 from app.models.user import User
-from app.services import upcoming
+from app.services import upcoming, upcoming_taste
 from app.services.external.seerr import SeerrClient
 from app.services.watch import KINDS, catalog_type
 
@@ -29,6 +29,11 @@ class ServiceOut(BaseModel):
 
 class ServicesIn(BaseModel):
     services: list[str]
+
+
+class Match(BaseModel):
+    score: float
+    reason: str
 
 
 class UpcomingItem(BaseModel):
@@ -46,6 +51,8 @@ class UpcomingItem(BaseModel):
     # Set when it's already in the collection
     item_id: uuid.UUID | None
     status: str | None
+    # How well it fits what they rate and watch; null when it doesn't stand out
+    match: Match | None
 
 
 class UpcomingOut(BaseModel):
@@ -110,6 +117,7 @@ async def list_upcoming(
     passed = {(catalog_type(f.media_type), f.external_id) for f in feedback}
     entries, unavailable = await upcoming.coming_soon(keys)
     mine = upcoming.personalize([e for e in entries if e["media_type"] == media_type], items, passed)
+    mine = await upcoming_taste.tailor(mine, items)
     return UpcomingOut(
         configured=True,
         services=services,
