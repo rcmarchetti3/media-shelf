@@ -60,3 +60,52 @@ def test_watching_ok_shape_and_no_private_fields(monkeypatch):
     assert "generated_at" in body
     assert "private note" not in r.text and "secret" not in r.text
     assert "rating" not in first and "user_id" not in first
+
+
+def _vinyl_client(monkeypatch):
+    user = User(id=uuid.uuid4(), username="rich", display_name="Rich")
+    keep = CollectionItem(
+        id=uuid.uuid4(), user_id=user.id, media_type="vinyl", title="Kind of Blue",
+        image_url="https://img/kob.jpg", status=None, notes="private note", tags=["secret"], rating=5,
+        metadata_={"artist": "Miles Davis", "year": 1959, "genres": ["Jazz"], "styles": ["Modal"]},
+    )
+    gone = CollectionItem(
+        id=uuid.uuid4(), user_id=user.id, media_type="vinyl", title="Old One",
+        status="letting_go", metadata_={"artist": "Nobody"},
+    )
+
+    async def find_user(db, username):
+        return user if username == "rich" else None
+
+    async def load_vinyl(db, user_id):
+        return [(keep, datetime(2026, 12, 1, tzinfo=UTC)), (gone, None)]
+
+    async def no_db():
+        yield None
+
+    monkeypatch.setattr(now_mod, "find_user", find_user)
+    monkeypatch.setattr(now_mod, "load_vinyl", load_vinyl)
+    app = FastAPI()
+    app.include_router(now_mod.public_router, prefix="/api/v1/public/now")
+    app.dependency_overrides[get_db] = no_db
+    return TestClient(app)
+
+
+def test_vinyl_disabled_404(monkeypatch):
+    monkeypatch.setattr(settings, "PUBLIC_YEAR_USER", "")
+    assert _vinyl_client(monkeypatch).get("/api/v1/public/now/vinyl").status_code == 404
+
+
+def test_vinyl_shape_skips_letting_go_and_private_fields(monkeypatch):
+    monkeypatch.setattr(settings, "PUBLIC_YEAR_USER", "rich")
+    r = _vinyl_client(monkeypatch).get("/api/v1/public/now/vinyl")
+    assert r.status_code == 200
+    records = r.json()["records"]
+    assert [x["title"] for x in records] == ["Kind of Blue"]
+    first = records[0]
+    assert first["artist"] == "Miles Davis"
+    assert first["year"] == 1959
+    assert first["genres"] == ["Jazz"]
+    assert first["last_played_at"].startswith("2026-12-01")
+    for private in ("notes", "tags", "rating"):
+        assert private not in first
