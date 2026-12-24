@@ -94,7 +94,20 @@ final class MockStore: @unchecked Sendable {
     // MARK: Turntable
 
     var plays: [Play] { lock.withLock { _plays } }
+    /// The last ask's picks exactly as they were made, for the finished job.
     var picks: SavedPicks? { lock.withLock { _picks } }
+
+    /// The last ask's picks rebuilt from the shelf as it is now, like
+    /// `turntable_picks.unpack` on the server: records that are gone or
+    /// marked Letting go drop out, and it's nil when none are left.
+    var savedPicks: SavedPicks? {
+        guard var saved = picks else { return nil }
+        let shelf = Dictionary(uniqueKeysWithValues: records.filter(\.suggestable).map { ($0.id, $0) })
+        saved.picks = saved.picks.compactMap { pick in
+            shelf[pick.id].map { TurntablePick(item: $0, reason: pick.reason) }
+        }
+        return saved.picks.isEmpty ? nil : saved
+    }
 
     /// Owned vinyl, with the artist split off the title and the last play filled in.
     var records: [TurntableRecord] {
@@ -361,7 +374,7 @@ enum MockRouter {
         case ("GET", "/turntable/records"):
             return ok(store.records)
         case ("GET", "/turntable/picks"):
-            return ok(store.picks)
+            return ok(store.savedPicks)
         case ("POST", "/turntable/ask"):
             let picks = store.records.filter(\.suggestable).prefix(3).map {
                 TurntablePick(item: $0, reason: "Suits the mood")
