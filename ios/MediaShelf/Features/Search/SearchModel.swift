@@ -16,7 +16,12 @@ final class SearchModel {
     var mediaType: MediaType = .vinyl { didSet { if mediaType != oldValue { debouncedSearch() } } }
 
     private(set) var results: [SearchResult] = []
+    /// How many the catalog has, which can be more than are loaded.
+    private(set) var total = 0
     private(set) var isSearching = false
+    private var page = 1
+    private var totalPages = 0
+    private var isLoadingMore = false
     private(set) var addedIDs: Set<String> = []
     var error: String?       // search failed
     var addError: String?    // adding one result failed; results stay visible
@@ -57,22 +62,48 @@ final class SearchModel {
             await owned
             guard !Task.isCancelled else { return }
             results = page.results
+            total = max(page.total, page.results.count)
+            totalPages = page.totalPages
+            self.page = 1
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    /// POST the result to the collection with the default status for its type.
-    func add(_ result: SearchResult) async {
+    /// Call from every visible result; the last one fetches the next page.
+    func loadMoreIfNeeded(current result: SearchResult) async {
+        guard results.last?.id == result.id, page < totalPages, !isLoadingMore, !isSearching else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let type = mediaType
+        // A failure leaves what's there; scrolling back down tries again.
+        guard let next = try? await api.search(type, query: q, page: page + 1) else { return }
+        guard type == mediaType, q == query.trimmingCharacters(in: .whitespaces) else { return }
+        page += 1
+        // Catalogs repeat themselves across pages.
+        let known = Set(results.map(\.id))
+        results += next.results.filter { !known.contains($0.id) }
+    }
+
+    /// POST the result to the collection, with the default status for its
+    /// type unless another was picked.
+    func add(_ result: SearchResult, status: ItemStatus? = nil, rating: Int? = nil) async {
+        // TMDB's count, saved where season tracking looks for it.
+        var metadata = result.metadata
+        if mediaType == .show, metadata["total_seasons"] == nil, let count = metadata["seasons_count"], count != .null {
+            metadata["total_seasons"] = count
+        }
         do {
             _ = try await api.addToCollection(CollectionItemCreate(
                 mediaType: mediaType,
                 externalId: result.externalId,
                 title: result.title,
                 imageUrl: result.imageUrl,
-                metadata: result.metadata,
-                status: mediaType.defaultStatus.rawValue))
+                metadata: metadata,
+                rating: rating,
+                status: (status ?? mediaType.defaultStatus).rawValue))
             addedIDs.insert(result.id)
             ownedKeys?.insert(Self.key(for: result))
         } catch {

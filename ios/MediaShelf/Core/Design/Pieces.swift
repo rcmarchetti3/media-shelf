@@ -167,3 +167,17 @@ struct TextCard: View {
         .shelfCard()
     }
 }
+
+/// RAWG's free tier asks for a visible link wherever its data shows.
+struct RawgCredit: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Game data from")
+            if let url = URL(string: "https://rawg.io") {
+                Link("RAWG", destination: url).foregroundStyle(Theme.brass)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.mutedForeground)
+    }
+}

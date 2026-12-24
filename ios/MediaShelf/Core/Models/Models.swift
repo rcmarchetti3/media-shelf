@@ -75,6 +75,10 @@ struct CollectionItem: Codable, Identifiable, Sendable, Hashable {
     let addedAt: Date
     let updatedAt: Date
     let addedByName: String?
+    var finishedAt: Date? = nil
+    /// Vinyl only, and only the detail route fills these in.
+    var lastPlayedAt: Date? = nil
+    var playCount: Int? = nil
 
     var itemStatus: ItemStatus? { status.map(ItemStatus.init(rawValue:)) }
     var imageURL: URL? { imageUrl.flatMap(URL.init(string:)) }
@@ -84,6 +88,10 @@ struct CollectionItem: Codable, Identifiable, Sendable, Hashable {
     var currentSeason: Int? { metadata["current_season"]?.intValue }
     var totalSeasons: Int? {
         metadata["total_seasons"]?.intValue ?? metadata["seasons_count"]?.intValue
+    }
+    var seasonsWatched: Set<Int> {
+        guard case .array(let seasons)? = metadata["seasons_watched"] else { return [] }
+        return Set(seasons.compactMap(\.intValue).filter { $0 > 0 })
     }
 }
 
@@ -419,6 +427,14 @@ struct DownloadRequested: Codable, Sendable {
     let state: DownloadState
 }
 
+/// Digital copies of records (digital_copies/router.py) report the same
+/// states, from Lidarr. Admin only.
+struct CopyStatusResponse: Codable, Sendable {
+    let enabled: Bool
+    let states: [String: DownloadState]
+    let progress: [String: DownloadProgress]
+}
+
 struct FixStarted: Codable, Sendable {
     let jobId: String
 }
@@ -474,4 +490,25 @@ struct YearData: Codable, Sendable {
     /// Keyed by media type.
     let totals: [String: Int]
     let review: Review
+}
+
+// MARK: - Custom fields (custom_fields/router.py)
+
+struct CustomField: Codable, Identifiable, Sendable, Hashable {
+    let id: UUID
+    let name: String
+    /// The metadata key values are stored under.
+    let fieldKey: String
+    let fieldType: String
+    let options: [String]
+    /// Empty means every type.
+    let mediaTypes: [String]
+}
+
+struct CustomFieldCreate: Encodable, Sendable {
+    let name: String
+    let fieldKey: String
+    let fieldType: String
+    let options: [String]
+    let mediaTypes: [String]
 }

@@ -84,6 +84,11 @@ enum Theme {
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing)
     static let plaqueBorder = Color.oklch(0.54, 0.08, 68)
+    /// `--shadow-plaque`: a lit top edge, a dark bottom one, and the drop shadow.
+    static let plaqueBevel = LinearGradient(
+        colors: [.oklch(0.82, 0.10, 80, alpha: 0.4), .clear, .oklch(0.48, 0.08, 64, alpha: 0.35)],
+        startPoint: .top, endPoint: .bottom)
+    static let plaqueShadow = Color.oklch(0.10, 0.02, 50, alpha: 0.35)
 
     // MARK: Covers
 

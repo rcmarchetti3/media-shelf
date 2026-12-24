@@ -4,7 +4,8 @@
 // The cover stands on a plank in front of its own art, blurred, like the
 // sleeve propped against the wall. Status and rating are live controls
 // right under the title (the brief asked for them near the top, not after
-// the metadata). Notes, tags, and season progress edit in a sheet.
+// the metadata). A record you own also gets Playing this and its digital
+// copy. Everything else edits in a sheet, and tapping the cover changes it.
 //
 // Compact: everything stacks. Regular (inner display): cover on the left,
 // details on the right, so a half-folded phone shows cover above details.
@@ -33,6 +34,10 @@ struct ItemDetailView: View {
     }
     @State private var error: String?
     @State private var showEdit = false
+    @State private var showArtwork = false
+    @State private var record = RecordModel()
+    /// How many seasons TMDB says there are now. New ones air.
+    @State private var liveSeasons: Int?
     @State private var confirmDelete = false
 
     private let api = APIClient.shared
@@ -100,11 +105,17 @@ struct ItemDetailView: View {
         }
         .sheet(isPresented: $showEdit) {
             if let item {
-                EditItemSheet(item: item) { fields in
+                EditItemSheet(item: item, statuses: statusChoices(for: item), liveSeasons: liveSeasons) { fields in
                     await save(fields)
                 }
             }
         }
+        .sheet(isPresented: $showArtwork) {
+            if let item {
+                ArtworkSheet(item: item) { fields in await save(fields) }
+            }
+        }
+        .noticeBar(record.notices, screen: "detail")
         .alert("Something went wrong", isPresented: Binding(
             get: { error != nil && item != nil },
             set: { if !$0 { error = nil } }
@@ -117,14 +128,32 @@ struct ItemDetailView: View {
             Button("Remove", role: .destructive) { Task { await delete() } }
         }
         .task(id: itemID) { await load() }
+        .task(id: copyID) { if let copyID { await record.watchCopy(of: copyID) } }
+        .task(id: showLookupID) { await countSeasons() }
+    }
+
+    /// The record whose digital copy to check. Only admins may ask.
+    private var copyID: UUID? {
+        guard let item, auth?.user?.isAdmin == true, RecordModel.isOnShelf(item) else { return nil }
+        return item.id
+    }
+
+    private var showLookupID: String? {
+        guard let item, item.mediaType == .show else { return nil }
+        return item.metadata["tmdb_id"]?.displayString ?? item.externalId
     }
 
     // MARK: Hero
 
     /// The cover on a plank, in front of a blurred, darkened copy of itself.
     private func hero(_ item: CollectionItem) -> some View {
-        MediaCover(mediaType: item.mediaType, imageURL: item.imageURL,
-                   title: item.title, glow: item.itemStatus?.glow, cornerRadius: 4)
+        Button { showArtwork = true } label: {
+            MediaCover(mediaType: item.mediaType, imageURL: item.imageURL,
+                       title: item.title, glow: item.itemStatus?.glow, cornerRadius: 4)
+        }
+            .buttonStyle(CoverButtonStyle())
+            .accessibilityLabel("Change artwork")
+            .accessibilityIdentifier("detail.artwork")
             .frame(maxWidth: sizeClass == .regular ? 220 : 160)
             .padding(.horizontal, 48)
             .padding(.top, 28)
@@ -193,10 +222,13 @@ struct ItemDetailView: View {
             titleBlock(item)
             quickControls(item)
 
+            if RecordModel.isOnShelf(item) {
+                RecordCard(item: item, model: record, onChange: reload)
+            }
             if auth?.user?.isAdmin == true, DownloadsModel.isDownloadable(item) {
                 DownloadCard(item: item)
             }
-            if item.mediaType == .show, item.currentSeason != nil || item.totalSeasons != nil {
+            if item.mediaType == .show, item.currentSeason != nil || totalSeasons(item) != nil {
                 seasonsCard(item)
             }
             if let about = item.about {
@@ -215,6 +247,7 @@ struct ItemDetailView: View {
                 }
             }
             specsCard(item)
+            if item.metadata["source"]?.displayString == "rawg" { RawgCredit() }
 
             Text(footer(item))
                 .font(.caption)
@@ -233,14 +266,13 @@ struct ItemDetailView: View {
                 .font(Theme.heading(.title))
                 .foregroundStyle(Theme.foreground)
                 .accessibilityIdentifier("detail.title")
-            if let byline = item.byline {
-                Text(byline)
+            if let metaLine = item.metaLine {
+                Text(metaLine)
                     .font(.subheadline)
                     .foregroundStyle(Theme.mutedForeground)
             }
             HStack(spacing: 8) {
                 Chip(text: item.mediaType.singular, systemImage: item.mediaType.symbol)
-                if let year = item.year { Chip(text: year) }
                 if item.isFavorite { Chip(text: "Favorite", systemImage: "heart.fill", tint: Theme.glowWishlist) }
             }
         }
@@ -296,16 +328,22 @@ struct ItemDetailView: View {
 
     private func seasonsCard(_ item: CollectionItem) -> some View {
         card("Seasons") {
-            let current = item.currentSeason ?? 0
-            let total = item.totalSeasons ?? max(current, 1)
+            let watched = item.seasonsWatched.count
+            // Ticked seasons say more than the one you're on.
+            let done = watched > 0 ? watched : item.currentSeason ?? 0
+            let total = max(totalSeasons(item) ?? 0, done, 1)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Season \(current) of \(total)")
+                Text(watched > 0 ? "\(watched) of \(total) seasons watched" : "Season \(done) of \(total)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.foreground)
-                ProgressView(value: Double(min(current, total)), total: Double(max(total, 1)))
+                ProgressView(value: Double(done), total: Double(total))
                     .tint(Theme.brass)
             }
         }
+    }
+
+    private func totalSeasons(_ item: CollectionItem) -> Int? {
+        [item.totalSeasons, liveSeasons].compactMap { $0 }.max()
     }
 
     /// The free-form metadata from the source API as a two-column spec
@@ -374,11 +412,26 @@ struct ItemDetailView: View {
         }
     }
 
+    /// After a play or a digital copy, which change the item on the server.
+    private func reload() async {
+        if let fresh = try? await api.collectionItem(itemID) { item = fresh }
+    }
+
+    private func countSeasons() async {
+        guard let id = showLookupID else { return }
+        // Offline or no TMDB key: the total can still be typed in.
+        let details = try? await api.catalogDetails(.show, externalID: id)
+        if let count = details?.metadata["seasons_count"]?.intValue, count > 0 { liveSeasons = count }
+    }
+
     /// Returns true on success so the edit sheet knows whether to dismiss.
     @discardableResult
     private func save(_ fields: [String: JSONValue]) async -> Bool {
         do {
-            let updated = try await api.updateCollectionItem(itemID, fields: fields)
+            var updated = try await api.updateCollectionItem(itemID, fields: fields)
+            // Only the detail route knows about plays.
+            updated.lastPlayedAt = item?.lastPlayedAt
+            updated.playCount = item?.playCount
             withAnimation(.spring(duration: 0.35)) { item = updated }
             onChange(updated)
             return true
@@ -406,10 +459,12 @@ struct ItemDetailView: View {
 
 // MARK: - Derived display fields
 
-private extension CollectionItem {
-    static let hiddenSpecKeys: Set<String> = [
-        "current_season", "total_seasons", "seasons_count",
+extension CollectionItem {
+    private static let hiddenSpecKeys: Set<String> = [
+        "current_season", "total_seasons", "seasons_count", "seasons_watched",
         "overview", "description", "tmdb_id", "google_books_id", "genre_ids",
+        "musicbrainz_album_id", "musicbrainz_album_source",
+        "digital_copy_requested_at", "digital_copy_skipped_at", "digital_copy_skip_reason",
     ]
 
     /// Long-form text from the source, if any.
@@ -418,19 +473,37 @@ private extension CollectionItem {
         return text?.isEmpty == false ? text : nil
     }
 
-    /// Artist, author, or director line under the title.
-    var byline: String? {
-        for key in ["artists", "artist", "authors", "author", "director", "created_by", "creators"] {
-            if let text = metadata[key]?.displayString, !text.isEmpty { return text }
+    /// "2022 · Drama · 2 seasons" under the title. Same parts as
+    /// heroMetaLine in ItemDetailPage.tsx.
+    var metaLine: String? {
+        let authors = (metadata["authors"] ?? metadata["author"])?.displayString
+        let parts: [String?] = switch mediaType {
+        case .movie: [year, shortGenres]
+        case .show: [year, shortGenres, totalSeasons.flatMap { $0 > 0 ? "\($0) \($0 == 1 ? "season" : "seasons")" : nil }]
+        case .book, .audiobook: [authors, year]
+        case .vinyl: [metadata["label"]?.displayString, shortGenres]
+        case .documentary, .game: [shortGenres]
+        }
+        let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
+
+    private var year: String? {
+        for key in ["year", "release_date", "first_air_date", "publish_year", "publish_date"] {
+            if let text = metadata[key]?.displayString, text.count >= 4 { return String(text.prefix(4)) }
         }
         return nil
     }
 
-    var year: String? {
-        for key in ["year", "release_date", "first_air_date", "publish_date"] {
-            if let text = metadata[key]?.displayString, text.count >= 4 { return String(text.prefix(4)) }
-        }
-        return nil
+    /// At most two, so the line stays short. One that only repeats the media
+    /// type ("Documentary") says nothing.
+    private var shortGenres: String? {
+        (metadata["genre"] ?? metadata["genres"])?.displayString?
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0.lowercased() != mediaType.rawValue }
+            .prefix(2)
+            .joined(separator: ", ")
     }
 
     var specRows: [(String, String)] {
@@ -531,91 +604,3 @@ struct FlowLayout: Layout {
     .tint(Theme.brass)
 }
 #endif
-
-// MARK: - Edit sheet
-
-/// Notes, tags, and season progress for shows (status and rating are live on
-/// the detail screen). Builds the PATCH body with explicit nulls so clearing
-/// a field actually clears it.
-struct EditItemSheet: View {
-    let item: CollectionItem
-    var onSave: @MainActor ([String: JSONValue]) async -> Bool
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var notes: String
-    @State private var tags: String
-    @State private var currentSeason: String
-    @State private var totalSeasons: String
-    @State private var isSaving = false
-
-    init(item: CollectionItem, onSave: @escaping @MainActor ([String: JSONValue]) async -> Bool) {
-        self.item = item
-        self.onSave = onSave
-        _notes = State(initialValue: item.notes ?? "")
-        _tags = State(initialValue: item.tags.joined(separator: ", "))
-        _currentSeason = State(initialValue: item.currentSeason.map(String.init) ?? "")
-        _totalSeasons = State(initialValue: item.totalSeasons.map(String.init) ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if item.mediaType == .show {
-                    Section("Seasons") {
-                        TextField("Current season", text: $currentSeason).keyboardType(.numberPad)
-                        TextField("Total seasons", text: $totalSeasons).keyboardType(.numberPad)
-                    }
-                    .shelfRow()
-                }
-                Section("Tags") {
-                    TextField("Comma separated", text: $tags)
-                        .textInputAutocapitalization(.never)
-                }
-                .shelfRow()
-                Section("Notes") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 120)
-                        .accessibilityIdentifier("edit.notes")
-                }
-                .shelfRow()
-            }
-            .shelfBackground()
-            .navigationTitle("Edit")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", systemImage: "checkmark") {
-                        Task { await save() }
-                    }
-                    .disabled(isSaving)
-                }
-            }
-        }
-    }
-
-    private func save() async {
-        isSaving = true
-        defer { isSaving = false }
-
-        var fields: [String: JSONValue] = [
-            "notes": notes.isEmpty ? .null : .string(notes),
-            "tags": .array(
-                tags.split(separator: ",")
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
-                    .map(JSONValue.string)),
-        ]
-
-        if item.mediaType == .show {
-            var meta = item.metadata
-            meta["current_season"] = Int(currentSeason).map { .number(Double($0)) }
-            meta["total_seasons"] = Int(totalSeasons).map { .number(Double($0)) }
-            fields["metadata"] = .object(meta)
-        }
-
-        if await onSave(fields) { dismiss() }
-    }
-}

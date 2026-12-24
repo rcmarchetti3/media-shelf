@@ -236,6 +236,36 @@ actor APIClient {
         try await send(.post, "/downloads/fix/\(jobID)/apply")
     }
 
+    // MARK: - Digital copies (digital_copies/router.py). Admin only.
+
+    /// POST /digital-copies/status
+    func digitalCopyStatus(_ itemIDs: [UUID]) async throws -> CopyStatusResponse {
+        try await send(.post, "/digital-copies/status", body: DownloadStatusRequest(itemIds: itemIDs))
+    }
+
+    /// POST /digital-copies/{item_id}. Matching the album can take a few seconds.
+    func requestDigitalCopy(_ itemID: UUID) async throws -> DownloadState {
+        let reply: DownloadRequested = try await send(.post, "/digital-copies/\(itemID.uuidString.lowercased())")
+        return reply.state
+    }
+
+    // MARK: - Custom fields (custom_fields/router.py). Admins change them.
+
+    /// GET /custom-fields/
+    func customFields() async throws -> [CustomField] {
+        try await send(.get, "/custom-fields/")
+    }
+
+    /// POST /custom-fields/
+    func addCustomField(_ field: CustomFieldCreate) async throws -> CustomField {
+        try await send(.post, "/custom-fields/", body: field)
+    }
+
+    /// DELETE /custom-fields/{id}. Values already on items stay.
+    func deleteCustomField(_ id: UUID) async throws {
+        try await sendVoid(.delete, "/custom-fields/\(id.uuidString.lowercased())")
+    }
+
     // MARK: - Year in review (year/router.py)
 
     /// GET /year/{year}

@@ -18,6 +18,9 @@ struct MockDiscovery {
     var downloads: [UUID: DownloadState] = MockFixtures.downloads
     var fix: FixJob?
     var finished: [UUID: Date] = MockFixtures.finished
+    /// Records with a digital copy on the way. Anything missing is `.none`.
+    var copies: [UUID: DownloadState] = [:]
+    var customFields: [CustomField] = []
 }
 
 extension MockRouter {
@@ -25,6 +28,8 @@ extension MockRouter {
         _ method: String, _ path: String, query: [String: String], json: [String: JSONValue], store: MockStore
     ) -> Reply? {
         if let reply = forYou(method, path, query: query, json: json, store: store) { return reply }
+        if path.hasPrefix("/digital-copies/") { return digitalCopies(method, path, json: json, store: store) }
+        if path.hasPrefix("/custom-fields") { return customFields(method, path, json: json, store: store) }
         if path.hasPrefix("/downloads/") { return downloads(method, path, json: json, store: store) }
 
         switch (method, path) {
@@ -39,6 +44,8 @@ extension MockRouter {
         case ("PUT", "/upcoming/services"):
             store.discovery { $0.services = Set(stringArray(json["services"])) }
             return ok([StreamingService]())
+        case ("GET", _) where path.hasPrefix("/search/show/"):
+            return ok(CatalogDetails(metadata: ["seasons_count": .number(3)]))
         case ("GET", _) where path.hasPrefix("/year/"):
             guard let year = Int(path.dropFirst("/year/".count)) else { return error(404, "Not found") }
             return ok(yearData(year, store: store))
@@ -163,6 +170,48 @@ extension MockRouter {
             }
             store.discovery { $0.downloads[id] = .requested }
             return ok(DownloadRequested(state: .requested))
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Digital copies and custom fields
+
+    private static func digitalCopies(_ method: String, _ path: String, json: [String: JSONValue], store: MockStore) -> Reply? {
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        guard method == "POST" else { return nil }
+        if last == "status" {
+            let copies = store.discovery { $0.copies }
+            let mine = stringArray(json["item_ids"]).compactMap(UUID.init(uuidString:))
+            let states = Dictionary(uniqueKeysWithValues: mine.map {
+                ($0.uuidString.lowercased(), copies[$0] ?? DownloadState.none)
+            })
+            return ok(CopyStatusResponse(enabled: true, states: states, progress: [:]))
+        }
+        guard let id = UUID(uuidString: last), store.items.contains(where: { $0.id == id && $0.mediaType == .vinyl })
+        else { return error(404, "Item not found") }
+        store.discovery { $0.copies[id] = .requested }
+        return ok(DownloadRequested(state: .requested))
+    }
+
+    private static func customFields(_ method: String, _ path: String, json: [String: JSONValue], store: MockStore) -> Reply? {
+        switch method {
+        case "GET":
+            return ok(store.discovery { $0.customFields })
+        case "POST":
+            let field = CustomField(id: UUID(), name: json["name"]?.displayString ?? "",
+                                    fieldKey: json["field_key"]?.displayString ?? "",
+                                    fieldType: json["field_type"]?.displayString ?? "text",
+                                    options: stringArray(json["options"]), mediaTypes: stringArray(json["media_types"]))
+            let isTaken = store.discovery { state in
+                if state.customFields.contains(where: { $0.fieldKey == field.fieldKey }) { return true }
+                state.customFields.append(field)
+                return false
+            }
+            return isTaken ? error(409, "Field key '\(field.fieldKey)' already exists") : ok(field, status: 201)
+        case "DELETE":
+            store.discovery { state in state.customFields.removeAll { path.hasSuffix($0.id.uuidString.lowercased()) } }
+            return Reply(status: 204, body: Data())
         default:
             return nil
         }

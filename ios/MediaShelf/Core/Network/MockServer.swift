@@ -331,7 +331,7 @@ enum MockRouter {
             guard let index = store.items.firstIndex(where: { $0.id == id }) else { return error(404, "Item not found") }
             switch method {
             case "GET":
-                return ok(store.items[index])
+                return ok(detailed(store.items[index], store: store))
             case "PATCH":
                 var updated: CollectionItem?
                 store.update { items in
@@ -353,7 +353,7 @@ enum MockRouter {
                 if let finished = json["finished_at"] {
                     store.discovery { $0.finished[id] = finished.displayString.flatMap(APIClient.parseDate) }
                 }
-                return ok(updated!)
+                return ok(updated.map { detailed($0, store: store, withPlays: false) })
             case "DELETE":
                 store.update { $0.remove(at: index) }
                 return Reply(status: 204, body: Data())
@@ -431,6 +431,16 @@ enum MockRouter {
 
     private static func tokens() -> TokenResponse {
         TokenResponse(accessToken: MockServer.accessToken, refreshToken: MockServer.refreshToken)
+    }
+
+    /// The item with its finished date, and on the detail route its plays.
+    private static func detailed(_ item: CollectionItem, store: MockStore, withPlays: Bool = true) -> CollectionItem {
+        var item = item
+        item.finishedAt = store.discovery { $0.finished[item.id] }
+        let plays = store.plays.filter { $0.itemId == item.id }
+        item.playCount = withPlays ? plays.count : 0
+        item.lastPlayedAt = withPlays ? plays.map(\.playedAt).max() : nil
+        return item
     }
 
     private static func isWanted(_ item: CollectionItem) -> Bool {

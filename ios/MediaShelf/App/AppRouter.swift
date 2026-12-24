@@ -25,7 +25,13 @@ final class AppRouter {
         var itemID: UUID? = nil
     }
 
+    struct SearchRequest: Equatable {
+        let id = UUID()
+        let mediaType: MediaType
+    }
+
     var tab: Tab = .home
+    private(set) var searchRequest: SearchRequest?
     private(set) var shelfRequest: ShelfRequest?
     /// A record a link asked to log, until the Turntable tab takes it.
     private(set) var pendingSpin: UUID?
@@ -40,6 +46,12 @@ final class AppRouter {
     func showUpNext() {
         shelfRequest = ShelfRequest(mediaType: nil, section: .upNext)
         tab = .shelf
+    }
+
+    /// Switch to the Search tab, looking for one media type.
+    func showSearch(_ mediaType: MediaType) {
+        searchRequest = SearchRequest(mediaType: mediaType)
+        tab = .search
     }
 
     /// Hands over the pending spin, once.

@@ -1,12 +1,13 @@
 // HomeView.swift
 // The Home tab. Replaces frontend/src/pages/DashboardPage.tsx.
 //
-// Top to bottom: greeting, a spotlight on the latest addition, brass stat
-// plaques (each opens the Shelf tab filtered to that type), links to Up Next
-// and Year in review, the recently added shelf, and "You might like" (see Features/Recommendations).
+// Top to bottom: greeting, a strip of brass plaques (each opens the Shelf tab
+// filtered to that type), links to Up Next and Year in review, what's on the
+// turntable, and the recently added shelves, like the web. "You might like"
+// (see Features/Recommendations) is the app's own and comes last.
 //
-// Compact (outer display): plaques in 2 columns. Regular (inner display):
-// plaques in rows of 4, bigger covers.
+// Compact (outer display): the plaques scroll sideways. Regular (inner
+// display): they wrap.
 
 import SwiftUI
 
@@ -15,15 +16,13 @@ struct HomeView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @State private var model = HomeModel()
+    @State private var turntable = TurntableModel()
     @State private var recommendations = RecommendationModel()
     @State private var suggestionSheet: Suggestion?
     @State private var showSettings = false
     @Namespace private var coverZoom
 
-    private var statColumns: [GridItem] {
-        let count = sizeClass == .regular ? 4 : 2
-        return Array(repeating: GridItem(.flexible(), spacing: 12), count: count)
-    }
+    private var columns: Int { ShelfGrid.columns(for: sizeClass) }
 
     private var firstName: String? {
         auth.user?.displayName.split(separator: " ").first.map(String.init)
@@ -33,18 +32,16 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    greeting
-                    if let latest = model.recent.first {
-                        SpotlightCard(item: latest, zoomNamespace: coverZoom)
+                    VStack(alignment: .leading, spacing: 16) {
+                        greeting
+                        plaques
+                        links
                     }
-                    if let stats = model.stats {
-                        statsGrid(stats)
-                    }
-                    links
+                    if (model.stats?.vinyl ?? 0) > 0 { turntableSection }
                     recentShelf
-                    suggestionShelf
+                    suggestionShelf.padding(.horizontal)
                 }
-                .padding()
+                .padding(.vertical)
             }
             .shelfBackground()
             .navigationTitle("Home")
@@ -52,14 +49,16 @@ struct HomeView: View {
             .refreshable {
                 async let a: () = model.load()
                 async let b: () = recommendations.refresh()
-                _ = await (a, b)
+                async let c: () = turntable.load()
+                _ = await (a, b, c)
             }
             .task { await model.load() }
+            .task { await turntable.load() }
             .task { await recommendations.loadIfNeeded() }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) { TurntableNoticeBar(model: turntable, screen: "home") }
             .overlay {
-                if model.stats == nil && model.isLoading {
-                    ProgressView()
-                } else if let error = model.error, model.stats == nil {
+                if let error = model.error, model.stats == nil {
                     ContentUnavailableView("Couldn't load", systemImage: "wifi.slash", description: Text(error))
                 }
             }
@@ -78,11 +77,12 @@ struct HomeView: View {
                 ItemDetailView(itemID: item.id)
                     .navigationTransition(.zoom(sourceID: item.id, in: coverZoom))
             }
+            .navigationDestination(for: UUID.self) { ItemDetailView(itemID: $0) }
             .sheet(item: $suggestionSheet) { suggestion in
                 NavigationStack {
-                    SearchResultPreview(result: suggestion.result,
-                                        isAdded: recommendations.addedIDs.contains(suggestion.id)) {
-                        await recommendations.add(suggestion)
+                    SearchResultPreview(result: suggestion.result, mediaType: suggestion.mediaType,
+                                        isAdded: recommendations.addedIDs.contains(suggestion.id)) { status, rating in
+                        await recommendations.add(suggestion, status: status, rating: rating)
                     }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -104,13 +104,10 @@ struct HomeView: View {
 
     /// "Welcome back, Rich" in the serif heading face, like the web dashboard.
     private var greeting: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(firstName.map { "Welcome back, \($0)" } ?? "Welcome back")
-                .font(Theme.heading(.largeTitle))
-                .foregroundStyle(Theme.foreground)
-            Text("Here's an overview of your collection.")
-                .foregroundStyle(Theme.mutedForeground)
-        }
+        Text(firstName.map { "Welcome back, \($0)" } ?? "Welcome back")
+            .font(Theme.heading(.largeTitle))
+            .foregroundStyle(Theme.foreground)
+            .padding(.horizontal)
     }
 
     private enum Destination: Hashable { case yearReview }
@@ -129,6 +126,7 @@ struct HomeView: View {
             .buttonStyle(PlaqueButtonStyle())
             .accessibilityIdentifier("home.yearReview")
         }
+        .padding(.horizontal)
     }
 
     private func linkLabel(_ title: String, systemImage: String) -> some View {
@@ -143,38 +141,128 @@ struct HomeView: View {
         .shelfCard()
     }
 
-    private func statsGrid(_ stats: CollectionStats) -> some View {
-        LazyVGrid(columns: statColumns, spacing: 12) {
-            ForEach(MediaType.allCases) { type in
-                Button {
-                    router.showShelf(type)
-                } label: {
-                    StatTile(type: type, count: stats.count(for: type))
-                }
-                .buttonStyle(PlaqueButtonStyle())
-                .accessibilityIdentifier("home.plaque.\(type.rawValue)")
-                .accessibilityHint("Shows \(type.label.lowercased()) on the shelf")
+    // MARK: Plaques
+
+    @ViewBuilder
+    private var plaques: some View {
+        if sizeClass == .regular {
+            FlowLayout(spacing: 8) { plaqueStrip }.padding(.horizontal)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { plaqueStrip }.padding(.horizontal)
+            }
+            .scrollClipDisabled()
+        }
+    }
+
+    /// The total, then each type you have something of.
+    @ViewBuilder
+    private var plaqueStrip: some View {
+        if let stats = model.stats {
+            plaque("All", stats.total, symbol: "books.vertical", type: nil)
+            ForEach(MediaType.allCases.filter { stats.count(for: $0) > 0 }) { type in
+                plaque(type.label, stats.count(for: type), symbol: type.symbol, type: type)
+            }
+        } else if model.isLoading {
+            ForEach(0..<4, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 8).fill(Theme.muted).frame(width: 96, height: 32)
             }
         }
     }
 
-    @ViewBuilder
+    private func plaque(_ label: String, _ count: Int, symbol: String, type: MediaType?) -> some View {
+        Button { router.showShelf(type) } label: {
+            BrassPlaque(label: label, count: count, symbol: symbol)
+                // The plaque is small; the area that takes the tap isn't.
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PlaqueButtonStyle())
+        .accessibilityIdentifier("home.plaque.\(type?.rawValue ?? "all")")
+        .accessibilityHint(type.map { "Shows \($0.label.lowercased()) on the shelf" } ?? "Shows the whole shelf")
+    }
+
+    // MARK: On the turntable
+
+    private var turntableSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeading("On the turntable")
+                    Spacer()
+                    headingLink("Pick something") { router.tab = .turntable }
+                        .accessibilityIdentifier("home.pickSomething")
+                }
+                if let showing = turntable.tuneshine?.showing { tuneshineLine(showing) }
+                RecordSearch(model: turntable, prompt: "Putting a record on? Search to log it…", screen: "home")
+            }
+            .padding(.horizontal)
+
+            if !turntable.playedShelf.isEmpty {
+                ShelvedGrid(items: Array(turntable.playedShelf.prefix(columns)), columns: columns) { play in
+                    NavigationLink(value: play.itemId) {
+                        MediaCover(mediaType: .vinyl, imageURL: play.imageURL, title: play.title)
+                    }
+                    .buttonStyle(CoverButtonStyle())
+                    .accessibilityIdentifier("home.played.\(play.title)")
+                }
+                if let last = turntable.recent.first { lastPlayed(last).padding(.horizontal) }
+            } else if turntable.isLoaded {
+                SecondaryText("Nothing logged yet. Search above when you put a record on.")
+                    .padding(.horizontal)
+            } else if let error = turntable.error {
+                SecondaryText(error).padding(.horizontal)
+            }
+        }
+    }
+
+    private func tuneshineLine(_ showing: TuneshineShowing) -> some View {
+        HStack(spacing: 12) {
+            SecondaryText("On the Tuneshine: \(showing.title) · clears in \(TurntableModel.minutesLeft(showing.clearsAt)) min")
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            Button("Stop") { Task { await turntable.stopTuneshine() } }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+    }
+
+    private func lastPlayed(_ play: Play) -> some View {
+        NavigationLink(value: play.itemId) {
+            SecondaryText("Last played \(play.title) · \(play.artist), \(TurntableModel.playedAgo(play.playedAt))")
+                .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home.lastPlayed")
+    }
+
+    // MARK: Shelves
+
+    private func headingLink(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.subheadline)
+            .foregroundStyle(Theme.mutedForeground)
+    }
+
     private var recentShelf: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                sectionTitle("Recently Added")
+                SectionHeading("Recently Added")
                 Spacer()
-                Button("View all") { router.showShelf(nil) }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
+                headingLink("View all") { router.showShelf(nil) }
                     .accessibilityIdentifier("home.viewAll")
             }
+            .padding(.horizontal)
             if model.recent.isEmpty, !model.isLoading {
-                Text("Nothing on the shelf yet. Search to add something.")
-                    .foregroundStyle(Theme.mutedForeground)
+                SecondaryText("Nothing on the shelf yet. Search to add something.")
+                    .padding(.horizontal)
             } else {
-                RecentShelf(items: model.recent, coverWidth: sizeClass == .regular ? 130 : 100,
-                            zoomNamespace: coverZoom)
+                ShelvedGrid(items: model.recent, columns: columns) { item in
+                    NavigationLink(value: item) { ShelfItemView(item: item) }
+                        .buttonStyle(CoverButtonStyle())
+                        .accessibilityIdentifier("home.recent.\(item.title)")
+                        .matchedTransitionSource(id: item.id, in: coverZoom)
+                }
             }
         }
     }
@@ -183,7 +271,7 @@ struct HomeView: View {
     private var suggestionShelf: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                sectionTitle("You might like")
+                SectionHeading("You might like")
                 if recommendations.rankedOnDevice {
                     Image(systemName: "apple.intelligence")
                         .font(.subheadline)
@@ -226,135 +314,9 @@ struct HomeView: View {
             suggestionSheet = suggestion
         }
     }
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.heading(.title2, weight: .semibold))
-            .foregroundStyle(Theme.foreground)
-    }
 }
 
-// MARK: - Spotlight
-
-/// The newest thing on the shelf, propped in front of its own blurred art.
-struct SpotlightCard: View {
-    let item: CollectionItem
-    let zoomNamespace: Namespace.ID
-
-    var body: some View {
-        NavigationLink(value: item) {
-            ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: item.imageURL) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable().scaledToFill()
-                            .blur(radius: 28)
-                            .saturation(1.3)
-                    } else {
-                        Theme.plaqueGradient.opacity(0.35)
-                    }
-                }
-                .frame(height: 200)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.15), location: 0),
-                            .init(color: .black.opacity(0.75), location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom)
-                }
-
-                HStack(alignment: .bottom, spacing: 16) {
-                    MediaCover(mediaType: item.mediaType, imageURL: item.imageURL,
-                               title: item.title, glow: item.itemStatus?.glow)
-                        .frame(width: 96)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, ShelfPlank.totalHeight - 3)
-                        .background(alignment: .bottom) { ShelfPlank() }
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Latest addition".uppercased())
-                            .font(.caption2.weight(.semibold))
-                            .tracking(1.2)
-                            .foregroundStyle(Theme.brass)
-                        Text(item.title)
-                            .font(Theme.heading(.title2))
-                            .foregroundStyle(Theme.parchment)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(Theme.parchment.opacity(0.75))
-                            .lineLimit(1)
-                        if let status = item.itemStatus {
-                            Chip(text: status.label, systemImage: status.symbol, tint: status.tint)
-                        }
-                    }
-                    .padding(.bottom, 4)
-                    Spacer(minLength: 0)
-                }
-                .padding(16)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border.opacity(0.6), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
-        }
-        .buttonStyle(PlaqueButtonStyle())
-        .matchedTransitionSource(id: item.id, in: zoomNamespace)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("home.spotlight")
-    }
-
-    private var subtitle: String {
-        var text = "\(item.mediaType.singular) · added \(item.addedAt.formatted(.relative(presentation: .named)))"
-        if let by = item.addedByName { text += " by \(by)" }
-        return text
-    }
-}
-
-// MARK: - Shelves
-
-/// A single horizontal shelf of covers. The plank spans the full width and
-/// stays put; only the covers scroll. Covers drop onto it when it appears.
-struct RecentShelf: View {
-    let items: [CollectionItem]
-    let coverWidth: CGFloat
-    let zoomNamespace: Namespace.ID
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isShown = false
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .bottom, spacing: 12) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    NavigationLink(value: item) {
-                        ShelfItemView(item: item).frame(width: coverWidth)
-                    }
-                    .buttonStyle(CoverButtonStyle())
-                    .accessibilityIdentifier("home.recent.\(item.title)")
-                    .matchedTransitionSource(id: item.id, in: zoomNamespace)
-                    .opacity(isShown ? 1 : 0)
-                    .offset(y: isShown || reduceMotion ? 0 : -36)
-                    .animation(.spring(duration: 0.55, bounce: 0.35).delay(0.15 + Double(min(index, 6)) * 0.07),
-                               value: isShown)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, ShelfPlank.totalHeight - 3)
-        }
-        .scrollClipDisabled()
-        .background(alignment: .bottom) {
-            ShelfPlank()
-                .scaleEffect(x: isShown || reduceMotion ? 1 : 0.02, anchor: .leading)
-                .opacity(isShown ? 1 : 0)
-                .animation(.spring(duration: 0.5, bounce: 0.12), value: isShown)
-        }
-        .onAppear { isShown = true }
-    }
-}
+// MARK: - Suggestions
 
 /// Suggested covers on a shelf with a one-line reason under each, as the
 /// brief describes.
@@ -375,61 +337,6 @@ struct SuggestionShelf: View {
     }
 }
 
-// MARK: - Plaques
-
-/// One count per media type, as a brass plaque (`.stat-plaque` on the web).
-struct StatTile: View {
-    let type: MediaType
-    let count: Int
-
-    var body: some View {
-        VStack(spacing: 4) {
-            HStack {
-                Text(type.label.uppercased())
-                    .font(.caption2.weight(.semibold))
-                    .tracking(1)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .foregroundStyle(Theme.onBrass.opacity(0.7))
-                Spacer(minLength: 4)
-                Image(systemName: type.symbol)
-                    .font(.caption)
-                    .foregroundStyle(Theme.onBrass.opacity(0.6))
-            }
-            Text(count, format: .number)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(Theme.onBrass)
-                .contentTransition(.numericText())
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(Theme.plaqueGradient, in: RoundedRectangle(cornerRadius: 8))
-        .overlay {
-            // Bevel: light along the top, dark along the bottom.
-            RoundedRectangle(cornerRadius: 8)
-                .inset(by: 1)
-                .strokeBorder(LinearGradient(
-                    colors: [.oklch(0.82, 0.10, 80, alpha: 0.4), .clear, .oklch(0.48, 0.08, 64, alpha: 0.35)],
-                    startPoint: .top, endPoint: .bottom), lineWidth: 1)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.plaqueBorder, lineWidth: 1)
-        }
-        .shadow(color: .oklch(0.10, 0.02, 50, alpha: 0.35), radius: 4, y: 2)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Presses a brass plaque into the wall: a touch smaller and dimmer.
-struct PlaqueButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .brightness(configuration.isPressed ? -0.06 : 0)
-            .animation(.spring(duration: 0.2, bounce: 0.3), value: configuration.isPressed)
-    }
-}
-
 #if DEBUG
 #Preview("Suggestions") {
     VStack(alignment: .leading, spacing: 8) {
@@ -445,32 +352,5 @@ struct PlaqueButtonStyle: ButtonStyle {
     .padding()
     .frame(maxHeight: .infinity, alignment: .top)
     .background(Theme.background)
-}
-
-#Preview("Home pieces") {
-    @Previewable @Namespace var ns
-    NavigationStack {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                SpotlightCard(item: PreviewData.items[0], zoomNamespace: ns)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    ForEach(Array(MediaType.allCases.enumerated()), id: \.element) { i, type in
-                        Button {} label: { StatTile(type: type, count: [127, 25, 47, 9, 5, 10, 12][i]) }
-                            .buttonStyle(PlaqueButtonStyle())
-                    }
-                }
-                Text("Recently Added")
-                    .font(Theme.heading(.title2, weight: .semibold))
-                    .foregroundStyle(Theme.foreground)
-                RecentShelf(items: PreviewData.items, coverWidth: 100, zoomNamespace: ns)
-                Text("You might like")
-                    .font(Theme.heading(.title2, weight: .semibold))
-                    .foregroundStyle(Theme.foreground)
-                SuggestionShelf(suggestions: PreviewData.suggestions, addedIDs: [], coverWidth: 104) { _ in }
-            }
-            .padding()
-        }
-        .shelfBackground()
-    }
 }
 #endif

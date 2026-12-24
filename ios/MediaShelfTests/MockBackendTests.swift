@@ -423,6 +423,17 @@ struct TurntableModelAgainstMock {
         #expect(model.notice == nil)
     }
 
+    @Test("The played shelf shows a record once, newest first")
+    func playedShelf() async throws {
+        let model = await loadedModel()
+        let other = try #require(model.records.first { $0.id != MockFixtures.rumoursID })
+        await model.play(MockFixtures.rumoursID)
+        await model.play(other.id)
+        await model.play(MockFixtures.rumoursID)
+        #expect(model.recent.count == 3)
+        #expect(model.playedShelf.map(\.itemId) == [MockFixtures.rumoursID, other.id])
+    }
+
     @Test("Two taps at once log one play")
     func doubleTap() async {
         let model = await loadedModel()
@@ -525,6 +536,17 @@ struct SearchModelAgainstMock {
             #expect(model.isOwned(tusk))
             #expect(model.addError == nil)
         }
+    }
+
+    @Test("Adding uses the status and rating that were picked")
+    func addWithChoices() async throws {
+        let model = SearchModel(api: freshClient())
+        model.query = "tusk"
+        #expect(await eventually { !model.results.isEmpty })
+        await model.add(try #require(model.results.first), status: .wishlist, rating: 4)
+        let added = try #require(MockStore.shared.items.first { $0.title == "Fleetwood Mac - Tusk" })
+        #expect(added.status == "wishlist")
+        #expect(added.rating == 4)
     }
 
     @Test("Audiobooks on the shelf count as owned for book results")
@@ -824,4 +846,55 @@ struct YearReviewAgainstMock {
     }
 }
 
+}
+
+@Suite(.serialized)
+@MainActor
+struct RecordModelAgainstMock {
+
+    @Test("Playing this logs a play the item shows, and Undo takes it back")
+    func play() async throws {
+        let api = freshClient()
+        let model = RecordModel(api: api)
+        let item = try await api.collectionItem(MockFixtures.rumoursID)
+        #expect(item.playCount == 0)
+        var reloads = 0
+        await model.play(item) { reloads += 1 }
+        #expect(try await api.collectionItem(item.id).playCount == 1)
+        #expect(model.notices.current?.text == "Logged Fleetwood Mac - Rumours")
+        await model.notices.undoCurrent()
+        #expect(try await api.collectionItem(item.id).playCount == 0)
+        #expect(reloads == 2)
+    }
+
+    @Test("A digital copy goes from none to requested")
+    func digitalCopy() async throws {
+        let api = freshClient()
+        let model = RecordModel(api: api)
+        let item = try await api.collectionItem(MockFixtures.rumoursID)
+        await model.refreshCopy(of: item.id)
+        #expect(model.copy == DownloadState.none)
+        await model.requestCopy(of: item) {}
+        #expect(model.copy == .requested)
+        #expect(model.notices.current?.text == "Looking for a digital copy of Fleetwood Mac - Rumours")
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct CustomFieldsAgainstMock {
+
+    @Test("Add, refuse a duplicate, delete")
+    func roundTrip() async throws {
+        let model = CustomFieldsModel(api: freshClient())
+        #expect(await model.add(name: "Vinyl Color", type: "select", options: "Red, Black", mediaTypes: [.vinyl]))
+        let field = try #require(model.fields.first)
+        #expect(field.fieldKey == "vinyl_color")
+        #expect(field.options == ["Red", "Black"])
+        #expect(field.mediaTypes == ["vinyl"])
+        #expect(await model.add(name: "vinyl color", type: "text", options: "", mediaTypes: []) == false)
+        #expect(model.error?.contains("already exists") == true)
+        await model.delete(field)
+        #expect(model.fields.isEmpty)
+    }
 }

@@ -88,10 +88,21 @@ final class TurntableModel {
         }
     }
 
+    /// One play per record, newest first, so a record you spun twice shows once.
+    var playedShelf: [Play] {
+        var seen = Set<UUID>()
+        return recent.filter { seen.insert($0.itemId).inserted }
+    }
+
     func matches(_ query: String) -> [TurntableRecord] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
         return Array(records.filter { "\($0.artist) \($0.title)".lowercased().contains(q) }.prefix(Self.maxMatches))
+    }
+
+    /// Whole minutes until the Tuneshine goes back to what it was doing.
+    nonisolated static func minutesLeft(_ clearsAt: Date, now: Date = .now) -> Int {
+        max(0, Int((clearsAt.timeIntervalSince(now) / 60).rounded(.up)))
     }
 
     /// "today", "yesterday", "12 days ago"

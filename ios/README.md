@@ -50,7 +50,7 @@ MediaShelf/
 │   └── Network/    APIClient (async, JSON, token refresh)
 └── Features/       One folder per tab or screen
     ├── Auth/       Sign in, register           (LoginPage, RegisterPage)
-    ├── Home/       Stats and recent shelf      (DashboardPage)
+    ├── Home/       Plaques, turntable, recent  (DashboardPage)
     ├── Shelf/      Collection and Up Next      (CollectionPage)
     ├── Upcoming/   Coming soon shelf           (ComingSoonShelf)
     ├── Downloads/  Seerr requests and fixes    (DownloadButton, FixDialog)
@@ -59,7 +59,7 @@ MediaShelf/
     ├── Item/       Item detail and editing     (ItemDetailPage)
     ├── Turntable/  Picks, play log, Spin this links (TurntablePage)
     ├── Search/     External search, add        (SearchPage)
-    ├── Settings/   Profile, server, household  (SettingsPage)
+    ├── Settings/   Profile, server, household, custom fields (SettingsPage)
     └── Recommendations/  On-device ranking, stubbed
 ```
 
@@ -86,7 +86,6 @@ If you've written React, `@Observable` is roughly a store, `@State` is `useState
 ## Not done yet
 
 - Recommendations. `RecommendationEngine.swift` has the types and the availability check, no ranking yet.
-- Checking whether you have a digital copy of a record (`/digital-copies`).
-- Custom fields (`/custom-fields`). Model and UI both missing.
+- Changing your password. The web page has a form for it, but the server ignores the password it sends.
 - Household admin in Settings lists users but doesn't edit them yet.
 - Offline cache. Everything fetches live.

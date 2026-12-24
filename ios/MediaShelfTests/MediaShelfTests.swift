@@ -263,3 +263,84 @@ struct ServerPicksTextTests {
         #expect(facts == "Jazz · Blue Note · 2 tracks")
     }
 }
+
+@MainActor
+struct ItemEditsTests {
+    private let show = PreviewData.item("Test", .show, status: "want_to_watch", metadata: [
+        "genre": .array([.string("Drama"), .string("Crime")]), "episodes": .number(24),
+        "cast": .array([.object(["name": .string("Someone")])]), "seasons_count": .number(2),
+    ])
+
+    @Test("Opening and saving without a change sends nothing")
+    func untouched() {
+        let book = PreviewData.item("Test", .book, status: "completed", metadata: ["authors": .array([.string("Le Guin, Ursula")])])
+        #expect(ItemEdits(item: book).patch().isEmpty)
+    }
+
+    @Test("Ticking seasons moves the status along, and only a finished show is completed")
+    func seasons() {
+        var edits = ItemEdits(item: show, liveSeasons: 3)
+        #expect(edits.seasonCount == 3, "TMDB's newer count wins")
+        edits.toggleSeason(1)
+        #expect(edits.status == .watching)
+        edits.toggleSeason(2)
+        edits.toggleSeason(3)
+        #expect(edits.status == .completed)
+        edits.toggleSeason(3)
+        #expect(edits.status == .watching)
+
+        guard case .object(let metadata)? = edits.patch()["metadata"] else {
+            Issue.record("No metadata in the patch")
+            return
+        }
+        #expect(metadata["seasons_watched"] == .array([.number(1), .number(2)]))
+        #expect(metadata["total_seasons"] == .number(3))
+        #expect(metadata["cast"] == show.metadata["cast"], "What the form can't show is left alone")
+        #expect(ItemEdits.suggestedStatus(from: .dropped, watched: 2, total: 2) == .dropped)
+    }
+
+    @Test("Details keep their kind, blanks and removals go, new names become keys")
+    func fields() {
+        var edits = ItemEdits(item: show)
+        edits.setText("Drama, Mystery", for: "genre")
+        edits.setText("30", for: "episodes")
+        edits.removeField("seasons_count")
+        #expect(edits.addField(named: "Vinyl Color", value: "Red"))
+        #expect(!edits.addField(named: "genre", value: "x"))
+        #expect(!edits.addField(named: "cast", value: "x"))
+        guard case .object(let metadata)? = edits.patch()["metadata"] else {
+            Issue.record("No metadata in the patch")
+            return
+        }
+        #expect(metadata["genre"] == .array([.string("Drama"), .string("Mystery")]))
+        #expect(metadata["episodes"] == .number(30))
+        #expect(metadata["seasons_count"] == nil)
+        #expect(metadata["vinyl_color"] == .string("Red"))
+    }
+
+    @Test("A finished date is sent as noon in New York, and only when the day changed")
+    func finished() throws {
+        var item = show
+        item.finishedAt = try #require(APIClient.parseDate("2026-04-04T03:30:00Z"))
+        var edits = ItemEdits(item: item)
+        #expect(edits.finishedOn.map(ItemEdits.dayString) == "2026-04-03", "Still the 3rd in New York")
+        #expect(edits.patch()["finished_at"] == nil)
+        edits.finishedOn = nil
+        #expect(edits.patch()["finished_at"] == .null)
+        edits.finishedOn = ItemEdits.localDay(try #require(APIClient.parseDate("2026-05-10T16:00:00Z")))
+        #expect(edits.patch()["finished_at"] == .string("2026-05-10T16:00:00Z"))
+    }
+
+    @Test("The line under the title matches the web's")
+    func metaLine() {
+        #expect(show.metaLine == "Drama, Crime · 2 seasons")
+        let documentary = PreviewData.item("Test", .documentary, status: nil, metadata: ["genre": .string("Documentary, Music")])
+        #expect(documentary.metaLine == "Music")
+    }
+
+    @Test("Custom field keys follow the server's rule")
+    func customFieldKeys() {
+        #expect(CustomFieldsModel.key(for: " Vinyl  Color! ") == "vinyl_color")
+        #expect(CustomFieldsModel.key(for: "2nd copy") == nil)
+    }
+}

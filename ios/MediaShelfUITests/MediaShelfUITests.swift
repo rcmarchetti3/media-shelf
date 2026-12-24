@@ -105,16 +105,29 @@ final class MediaShelfUITests: XCTestCase {
     // MARK: Home
 
     @MainActor
-    func testHomeShowsStatsSpotlightAndRecommendations() {
+    func testHomeShowsPlaquesTurntableAndRecommendations() {
         let app = launch()
         assertExists(app.buttons["home.plaque.vinyl"], "No vinyl plaque", in: app)
         assertExists(app.staticTexts["Welcome back, Tess"], "No greeting", in: app)
-        XCTAssertTrue(app.buttons["home.spotlight"].exists, "Newest item should be spotlighted")
+        XCTAssertEqual(app.buttons["home.plaque.all"].label, "All: 12", "The total leads, without the want list")
+        XCTAssertTrue(app.staticTexts["On the turntable"].exists)
         XCTAssertTrue(app.staticTexts["Recently Added"].exists)
 
         // Recommendations are built from the rated vinyl and books in the fixtures.
         let suggestion = app.buttons["home.suggestion.Fleetwood Mac - Tusk"]
         assertExists(suggestion, timeout: 20, "Tusk should be suggested from Rumours", in: app)
+    }
+
+    @MainActor
+    func testLogAPlayFromHome() {
+        let app = launch()
+        let search = app.textFields["home.search"]
+        assertExists(search, "No record search on Home", in: app)
+        search.tap()
+        search.typeText("Rumours")
+        app.buttons["home.match.Fleetwood Mac - Rumours"].tap()
+        assertExists(app.staticTexts["home.notice"], "Picking a record should log it", in: app)
+        assertExists(app.buttons["home.played.Fleetwood Mac - Rumours"], "It should be on the played shelf", in: app)
     }
 
     @MainActor

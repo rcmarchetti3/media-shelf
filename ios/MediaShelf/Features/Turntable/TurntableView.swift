@@ -15,7 +15,6 @@ struct TurntableView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppRouter.self) private var router
     @State private var model = TurntableModel()
-    @State private var query = ""
     @State private var mood = ""
 
     var body: some View {
@@ -36,7 +35,7 @@ struct TurntableView: View {
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.load() }
             .overlay { placeholder }
-            .safeAreaInset(edge: .bottom) { noticeBar }
+            .safeAreaInset(edge: .bottom) { TurntableNoticeBar(model: model, screen: "turntable") }
             .navigationDestination(for: UUID.self) { ItemDetailView(itemID: $0) }
         }
         .task {
@@ -100,30 +99,13 @@ struct TurntableView: View {
     private var plaques: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                plaque("Spins this week", model.spinsThisWeek())
-                plaque("Records", model.records.count)
-                plaque("Never played", model.neverPlayed)
+                BrassPlaque(label: "Spins this week", count: model.spinsThisWeek())
+                BrassPlaque(label: "Records", count: model.records.count)
+                BrassPlaque(label: "Never played", count: model.neverPlayed)
             }
             .padding(.horizontal)
         }
         .scrollClipDisabled()
-    }
-
-    private func plaque(_ label: String, _ value: Int) -> some View {
-        HStack(spacing: 8) {
-            Text(label.uppercased())
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
-            Text(value, format: .number)
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .contentTransition(.numericText())
-        }
-        .foregroundStyle(Theme.onBrass)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Theme.plaqueGradient, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.plaqueBorder, lineWidth: 1))
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: On the platter
@@ -194,27 +176,7 @@ struct TurntableView: View {
             Text("Putting something on?")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.foreground)
-            ShelfField("Search your records…", text: $query)
-                .accessibilityIdentifier("turntable.search")
-
-            let matches = model.matches(query)
-            ForEach(matches) { record in
-                Button {
-                    query = ""
-                    log(record.id)
-                } label: {
-                    row(title: record.title, artist: record.artist, imageURL: record.imageURL)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isLogging)
-                .accessibilityHint("Logs a play")
-                .accessibilityIdentifier("turntable.match.\(record.title)")
-            }
-            if matches.isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                Text("No records match that.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
-            }
+            RecordSearch(model: model, prompt: "Search your records…", screen: "turntable")
         }
     }
 
@@ -280,7 +242,7 @@ struct TurntableView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(pick.item.title)
             VStack(alignment: .leading, spacing: 6) {
-                titleLine(pick.item.title, pick.item.artist)
+                RecordTitle(title: pick.item.title, artist: pick.item.artist)
                 SecondaryText(pick.reason ?? pick.item.lastPlayedAt.map {
                     "Last played \(TurntableModel.playedAgo($0))"
                 } ?? "Never played")
@@ -310,7 +272,7 @@ struct TurntableView: View {
             ForEach(model.recent.prefix(TurntableModel.recentShown)) { play in
                 HStack(spacing: 8) {
                     NavigationLink(value: play.itemId) {
-                        row(title: play.title, artist: play.artist, imageURL: play.imageURL)
+                        RecordRow(title: play.title, artist: play.artist, imageURL: play.imageURL)
                     }
                     .buttonStyle(.plain)
                     Text(TurntableModel.playedAgo(play.playedAt))
@@ -350,41 +312,5 @@ struct TurntableView: View {
                 }
             }
         }
-    }
-
-    // MARK: Notice
-
-    @ViewBuilder
-    private var noticeBar: some View {
-        if let notice = model.notice {
-            NoticeBar(id: notice.id, text: notice.text, screen: "turntable",
-                      onUndo: undoAction(for: notice),
-                      onDismiss: { model.dismiss(notice) })
-        }
-    }
-
-    private func undoAction(for notice: TurntableModel.Notice) -> (@MainActor () async -> Void)? {
-        guard notice.undo != nil else { return nil }
-        return { await model.undo(notice) }
-    }
-
-    // MARK: Pieces
-
-    private func titleLine(_ title: String, _ artist: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.foreground)
-            Text(artist).font(.caption).foregroundStyle(Theme.mutedForeground)
-        }
-        .lineLimit(1)
-    }
-
-    private func row(title: String, artist: String, imageURL: URL?) -> some View {
-        HStack(spacing: 12) {
-            CoverThumbnail(url: imageURL, title: title, width: 44)
-            titleLine(title, artist)
-            Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 }

@@ -14,7 +14,9 @@ import SwiftUI
 
 struct SearchView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(AppRouter.self) private var router
     @State private var model = SearchModel()
+    @State private var handledRequestID: UUID?
     @State private var selected: SearchResult?
     @State private var sheetResult: SearchResult?
 
@@ -25,8 +27,9 @@ struct SearchView: View {
                     resultsGrid
                 } detail: {
                     if let selected {
-                        SearchResultPreview(result: selected, isAdded: model.isOwned(selected)) {
-                            await model.add(selected)
+                        SearchResultPreview(result: selected, mediaType: model.mediaType,
+                                            isAdded: model.isOwned(selected)) { status, rating in
+                            await model.add(selected, status: status, rating: rating)
                         }
                         .id(selected.id)
                     } else {
@@ -41,8 +44,9 @@ struct SearchView: View {
                 }
                 .sheet(item: $sheetResult) { result in
                     NavigationStack {
-                        SearchResultPreview(result: result, isAdded: model.isOwned(result)) {
-                            await model.add(result)
+                        SearchResultPreview(result: result, mediaType: model.mediaType,
+                                            isAdded: model.isOwned(result)) { status, rating in
+                            await model.add(result, status: status, rating: rating)
                         }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -54,6 +58,15 @@ struct SearchView: View {
                 }
             }
         }
+        .onAppear(perform: applyRequest)
+        .onChange(of: router.searchRequest) { applyRequest() }
+    }
+
+    /// Add on the Shelf tab asked for a media type. Apply it once.
+    private func applyRequest() {
+        guard let request = router.searchRequest, request.id != handledRequestID else { return }
+        handledRequestID = request.id
+        model.mediaType = request.mediaType
     }
 
     /// `.searchable` has to sit on content inside the navigation container,
@@ -90,8 +103,12 @@ struct SearchView: View {
                 }
                 .buttonStyle(CoverButtonStyle())
                 .accessibilityIdentifier("search.result.\(result.title)")
+                .onAppear { Task { await model.loadMoreIfNeeded(current: result) } }
             }
             .padding(.top, 8)
+            if model.results.contains(where: { $0.metadata["source"]?.displayString == "rawg" }) {
+                RawgCredit().padding()
+            }
         }
         .shelfBackground()
         .navigationTitle("Search")
@@ -117,7 +134,7 @@ struct SearchView: View {
     }
 
     private var resultsLine: String {
-        "\(model.results.count) \(model.mediaType.label.lowercased()) for “\(model.query.trimmingCharacters(in: .whitespaces))”"
+        "\(model.total) \(model.mediaType.label.lowercased()) for “\(model.query.trimmingCharacters(in: .whitespaces))”"
     }
 }
 
@@ -198,9 +215,22 @@ struct SearchWelcome: View {
 struct SearchResultPreview: View {
     let result: SearchResult
     let isAdded: Bool
-    var onAdd: @MainActor () async -> Void
+    var onAdd: @MainActor (ItemStatus, Int?) async -> Void
 
+    private let statuses: [ItemStatus]
+    @State private var status: ItemStatus
+    @State private var rating = 0
     @State private var isAdding = false
+
+    /// `mediaType` is what it's added as. A book result can be an audiobook.
+    init(result: SearchResult, mediaType: MediaType, isAdded: Bool,
+         onAdd: @escaping @MainActor (ItemStatus, Int?) async -> Void) {
+        self.result = result
+        self.isAdded = isAdded
+        self.onAdd = onAdd
+        statuses = mediaType.statuses
+        _status = State(initialValue: mediaType.defaultStatus)
+    }
 
     private var about: String? {
         (result.metadata["overview"] ?? result.metadata["description"])?.displayString
@@ -213,9 +243,11 @@ struct SearchResultPreview: View {
                               subtitle: result.subtitle == result.year ? nil : result.subtitle,
                               chips: [result.year].compactMap { $0 })
 
+                if !isAdded { choices.padding(.horizontal) }
+
                 Button {
                     isAdding = true
-                    Task { await onAdd(); isAdding = false }
+                    Task { await onAdd(status, rating == 0 ? nil : rating); isAdding = false }
                 } label: {
                     Label(isAdded ? "On your shelf" : "Add to shelf",
                           systemImage: isAdded ? "checkmark" : "plus")
@@ -236,5 +268,27 @@ struct SearchResultPreview: View {
         .shelfBackground()
         .navigationTitle(result.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The status and rating it goes on the shelf with.
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Status").foregroundStyle(Theme.mutedForeground)
+                Spacer()
+                Picker("Status", selection: $status) {
+                    ForEach(statuses, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                }
+                .accessibilityIdentifier("preview.status")
+            }
+            HStack {
+                Text("Rating").foregroundStyle(Theme.mutedForeground)
+                Spacer()
+                StarRating(rating: rating) { rating = $0 }
+            }
+        }
+        .font(.subheadline)
+        .shelfCard()
+        .frame(maxWidth: 420)
     }
 }

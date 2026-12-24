@@ -1,8 +1,9 @@
 // SettingsView.swift
 // Settings, a sheet opened from Home. Replaces frontend/src/pages/SettingsPage.tsx.
 // Plain Form on the shelf background. Theme toggle is dropped on purpose:
-// iOS follows the system setting. Household admin lists users; editing roles
-// is on the not-done list.
+// the app is always the dark wood library. Household admin lists users, and
+// leads to the custom fields. There's no password change: the web page has
+// one, but the server ignores it.
 
 import SwiftUI
 
@@ -32,6 +33,9 @@ struct SettingsView: View {
                         Task { await saveProfile() }
                     }
                     .disabled(isSaving || !profileChanged)
+                    if let user = auth.user {
+                        LabeledContent("Username", value: user.username)
+                    }
                 }
                 .shelfRow()
 
@@ -59,6 +63,8 @@ struct SettingsView: View {
                                 Text(u.role.capitalized).foregroundStyle(Theme.mutedForeground)
                             }
                         }
+                        NavigationLink("Custom fields") { CustomFieldsView() }
+                            .accessibilityIdentifier("settings.customFields")
                     }
                     .shelfRow()
                 }

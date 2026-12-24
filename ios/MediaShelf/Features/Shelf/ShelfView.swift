@@ -21,6 +21,7 @@ struct ShelfView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @State private var model = ShelfModel()
+    @AppStorage("shelf.showsList") private var showsList = false
     @State private var comingSoon = ComingSoonModel()
     @Environment(DownloadsModel.self) private var downloads
     @State private var selectedID: UUID?
@@ -173,12 +174,15 @@ struct ShelfView: View {
             .padding(.top, 8)
             .padding(.bottom, 4)
 
-            ShelfGrid(
-                items: model.items,
-                onSelect: { open($0.id) },
-                onReachEnd: model.loadMoreIfNeeded(current:),
-                zoomNamespace: zoom,
-                downloads: model.section == .upNext ? downloads.entries : [:])
+            let shownDownloads = model.section == .upNext ? downloads.entries : [:]
+            if showsList {
+                ShelfList(items: model.items, onSelect: { open($0.id) },
+                          onReachEnd: model.loadMoreIfNeeded(current:), downloads: shownDownloads)
+            } else {
+                ShelfGrid(items: model.items, onSelect: { open($0.id) },
+                          onReachEnd: model.loadMoreIfNeeded(current:),
+                          zoomNamespace: zoom, downloads: shownDownloads)
+            }
 
             if model.isLoading {
                 ProgressView().padding()
@@ -245,6 +249,18 @@ struct ShelfView: View {
                     ForEach(MediaType.allCases) { type in
                         Label(type.label, systemImage: type.symbol).tag(MediaType?.some(type))
                     }
+                }
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Add items", systemImage: "plus") { router.showSearch(model.mediaType ?? .vinyl) }
+                .accessibilityIdentifier("shelf.add")
+        }
+        ToolbarItem(placement: .secondaryAction) {
+            Menu("View", systemImage: showsList ? "list.bullet" : "books.vertical") {
+                Picker("View", selection: $showsList) {
+                    Label("Shelves", systemImage: "books.vertical").tag(false)
+                    Label("List", systemImage: "list.bullet").tag(true)
                 }
             }
         }

@@ -52,13 +52,11 @@ Compact and regular layouts are the same: a centered form. Keep it short. Logo, 
 
 Replaces `DashboardPage.tsx`.
 
-Data: collection stats (total plus a count per media type) and the most recently added items.
+Data: collection stats (total plus a count per media type), recent plays, and the most recently added items.
 
-Compact: stat tiles in a 2-column grid, then a horizontal "Recently added" shelf row.
+Same order as the web: a strip of small brass plaques ("All" first, types you have none of left off), On the turntable, then Recently Added on the same shelves as the Shelf tab. Links to Up Next and Year in review sit under the plaques, and "You might like" comes last.
 
-Regular: stat tiles in a row of 3 or 6, then the recent shelf with more items visible.
-
-This is the screen with the most design freedom. The stat tiles could be glass. The recent shelf should look like the shelf on the Shelf tab so the two feel related.
+Compact: the plaques scroll sideways. Regular: they wrap, and the shelves hold 4 covers.
 
 ### 3. Shelf
 
@@ -75,6 +73,8 @@ Filters, all in the toolbar:
 
 Compact: a 2-column grid of covers on wooden shelves. Tap a cover to push the item detail.
 
+The View menu switches the shelves for a plain list.
+
 Regular: `NavigationSplitView`. The grid on the left at 4 columns, the selected item's detail on the right. Nothing is pushed; it's side by side.
 
 Each shelf item shows: cover image, title under it, a small status mark (check for completed or watched, play for reading or watching, dot for owned, heart for wishlist, x for dropped), and a favorite heart if favorited. The status also tints the glow around the cover. Keep the glow; it's the one bit of color-coding people use at a glance.
@@ -85,7 +85,7 @@ Replaces `ItemDetailPage.tsx`.
 
 Data: one collection item. Title, cover, media type, status, rating (1 to 5), favorite, tags, notes, who added it, when, and a metadata dictionary from the source API (artist, year, label, author, pages, runtime, director, seasons, and so on). TV shows also track current season and total seasons.
 
-Actions: edit status, rating, favorite, tags, notes, season progress. Delete with confirmation.
+Actions: edit status, rating, favorite, finished date, tags, notes, seasons watched, and any metadata field. Change the artwork by tapping the cover. Delete with confirmation. A record you own also gets Playing this and its digital copy.
 
 Compact: cover on top, metadata below, edit controls in a sheet.
 
@@ -95,7 +95,7 @@ Regular, and this is the interesting one: an `ArrangementView` in split style. C
 
 Replaces `SearchPage.tsx`.
 
-Data: a media type picker, then results from Discogs, TMDB, or Google Books. Each result has a cover, title, subtitle (artist or author or director), and year. One tap adds to the shelf with the default status for that type. Already-owned items should show as owned, not offer "Add" again.
+Data: a media type picker, then results from Discogs, TMDB, or Google Books. Each result has a cover, title, subtitle (artist or author or director), and year. The preview adds it with the default status for that type, unless another status or a rating is picked. Already-owned items should show as owned, not offer "Add" again.
 
 Compact: results as a list with thumbnails. The media type picker is a segmented control or a menu above the results.
 
@@ -105,7 +105,7 @@ Regular: results on the left, a preview of the selected result on the right (cov
 
 Replaces `SettingsPage.tsx`.
 
-Sections: Profile (display name, email), Server (URL, connection status), Appearance (follows system; no custom theme toggle on iOS), Account (sign out), and for admins, Household (list users, change role, deactivate).
+Sections: Profile (display name, email), Server (URL, connection status), Appearance (follows system; no custom theme toggle on iOS), Account (sign out), and for admins, Household (list users, custom fields).
 
 Plain system `Form`. No design needed beyond grouping.
 
@@ -161,5 +161,4 @@ Glow colors on the web: completed and watched are green, reading and watching ar
 ## Open questions for the design pass
 
 1. Does the wooden shelf stay literal (wood texture) or become a glass ledge with a wood tint? Both are defensible.
-2. Stat tiles on Home: glass cards or a plain `Grid` of numbers?
-3. On the inner display, should the Shelf grid be 4 columns or 6? 4 reads better; 6 shows more.
+2. On the inner display, should the Shelf grid be 4 columns or 6? 4 reads better; 6 shows more.
