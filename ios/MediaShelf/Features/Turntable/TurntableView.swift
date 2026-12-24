@@ -358,9 +358,14 @@ struct TurntableView: View {
     private var noticeBar: some View {
         if let notice = model.notice {
             NoticeBar(id: notice.id, text: notice.text, screen: "turntable",
-                      onUndo: notice.undo == nil ? nil : { await model.undo(notice) },
+                      onUndo: undoAction(for: notice),
                       onDismiss: { model.dismiss(notice) })
         }
+    }
+
+    private func undoAction(for notice: TurntableModel.Notice) -> (@MainActor () async -> Void)? {
+        guard notice.undo != nil else { return nil }
+        return { await model.undo(notice) }
     }
 
     // MARK: Pieces

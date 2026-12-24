@@ -95,7 +95,7 @@ final class TurntableModel {
     }
 
     /// "today", "yesterday", "12 days ago"
-    static func playedAgo(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+    nonisolated static func playedAgo(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
                                            to: calendar.startOfDay(for: now)).day ?? 0
         return switch days {

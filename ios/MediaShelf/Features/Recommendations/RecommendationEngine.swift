@@ -24,7 +24,7 @@ import Foundation
 import FoundationModels
 
 @Generable(description: "A ranked suggestion for the person's media shelf")
-struct Recommendation: Sendable {
+struct RankedCandidate: Sendable {
     @Guide(description: "The candidate's id exactly as the tool returned it")
     var candidateID: String
 
@@ -37,7 +37,7 @@ struct Recommendation: Sendable {
 
 @Generable(description: "The recommendations, best first")
 struct RecommendationList: Sendable {
-    var items: [Recommendation]
+    var items: [RankedCandidate]
 }
 
 /// Placeholder candidate until the backend endpoint exists.
@@ -98,7 +98,7 @@ enum RecommendationEngine {
 
     /// Rank candidates on device. Returns nil when the model isn't available
     /// so the caller can fall back to the server's order.
-    static func rank(_ candidates: [Candidate], taste: String) async throws -> [Recommendation]? {
+    static func rank(_ candidates: [Candidate], taste: String) async throws -> [RankedCandidate]? {
         guard availability == .available else { return nil }
         let session = LanguageModelSession(
             tools: [CandidatesTool(candidates: candidates)],

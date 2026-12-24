@@ -75,7 +75,7 @@ extension View {
         safeAreaInset(edge: .bottom) {
             if let notice = notices.current {
                 NoticeBar(id: notice.id, text: notice.text, screen: screen,
-                          onUndo: notice.undo == nil ? nil : { await notices.undoCurrent() },
+                          onUndo: notice.undo == nil ? nil : notices.undoCurrent,
                           onDismiss: { notices.dismiss(notice.id) })
             }
         }
