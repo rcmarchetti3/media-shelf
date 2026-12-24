@@ -23,7 +23,7 @@ struct LoginView: View {
                         .listRowBackground(Color.clear)
                 }
                 Section("Server") {
-                    TextField("http://rj-server:8080", text: $serverURL)
+                    TextField("http://rj-server:8084", text: $serverURL)
                         .textContentType(.URL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)

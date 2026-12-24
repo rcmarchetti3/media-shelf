@@ -19,10 +19,25 @@ enum ServerConfig {
     static let defaultsKey = "serverURL"
     static let savedKey = "savedServers"
 
-    /// Raw string as the person typed it, e.g. "http://rj-server:8080".
+    /// True under unit tests and `--mock-server`. Those share the app's
+    /// container, so they keep their settings and tokens somewhere else;
+    /// otherwise the next normal launch would look for the mock server.
+    static let isPretend: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || MockServer.isRequested
+        #else
+        false
+        #endif
+    }()
+
+    private static var defaults: UserDefaults {
+        isPretend ? UserDefaults(suiteName: "mediashelf.mock") ?? .standard : .standard
+    }
+
+    /// Raw string as the person typed it, e.g. "http://rj-server:8084".
     static var urlString: String {
-        get { UserDefaults.standard.string(forKey: defaultsKey) ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
+        get { defaults.string(forKey: defaultsKey) ?? "" }
+        set { defaults.set(newValue, forKey: defaultsKey) }
     }
 
     /// Normalized base URL for /api/v1. Nil until the person sets one.
@@ -64,13 +79,13 @@ enum ServerConfig {
 
     static var savedServers: [SavedServer] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: savedKey),
+            guard let data = defaults.data(forKey: savedKey),
                   let list = try? JSONDecoder().decode([SavedServer].self, from: data)
             else { return [] }
             return list
         }
         set {
-            UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: savedKey)
+            defaults.set(try? JSONEncoder().encode(newValue), forKey: savedKey)
         }
     }
 

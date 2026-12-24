@@ -36,7 +36,7 @@ With free signing the app stops opening after 7 days; run it from Xcode again to
 
 ## First launch
 
-The sign-in screen asks for the server URL. That's wherever your `docker compose` stack is reachable from the phone, for example `http://rj-server:8080` on the LAN or your Tailscale address. The app stores it in UserDefaults and tokens in the Keychain.
+The sign-in screen asks for the server URL. That's wherever your `docker compose` stack is reachable from the phone, for example `http://rj-server:8084` on the LAN or your Tailscale address. The app stores it in UserDefaults and tokens in the Keychain.
 
 ## Layout
 

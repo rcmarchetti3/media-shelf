@@ -12,11 +12,16 @@ enum Keychain {
         case refreshToken = "mediashelf.refreshToken"
     }
 
+    /// Tests and the mock server get their own entries. See `ServerConfig.isPretend`.
+    private static func account(for key: Key) -> String {
+        ServerConfig.isPretend ? "mock." + key.rawValue : key.rawValue
+    }
+
     static func set(_ value: String, for key: Key) {
         let data = Data(value.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key.rawValue,
+            kSecAttrAccount as String: account(for: key),
         ]
         let attributes: [String: Any] = [
             kSecValueData as String: data,
@@ -33,7 +38,7 @@ enum Keychain {
     static func get(_ key: Key) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key.rawValue,
+            kSecAttrAccount as String: account(for: key),
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -47,7 +52,7 @@ enum Keychain {
     static func delete(_ key: Key) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key.rawValue,
+            kSecAttrAccount as String: account(for: key),
         ]
         SecItemDelete(query as CFDictionary)
     }

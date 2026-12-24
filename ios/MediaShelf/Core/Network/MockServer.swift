@@ -35,7 +35,7 @@ enum MockServer {
 
     /// Call once at app start. No-op unless `--mock-server` is present.
     static func installIfRequested() {
-        guard isRequested else { return }
+        guard isRequested else { return forgetLeftovers() }
         install()
         ServerConfig.urlString = baseURLString
         Keychain.clearTokens()
@@ -44,6 +44,13 @@ enum MockServer {
             Keychain.set(refreshToken, for: .refreshToken)
         }
         MockStore.shared.reset(items: CommandLine.arguments.contains("--mock-empty") ? [] : MockFixtures.items)
+    }
+
+    /// Earlier builds saved the mock's address where the real one goes.
+    private static func forgetLeftovers() {
+        guard !ServerConfig.isPretend, ServerConfig.urlString == baseURLString else { return }
+        ServerConfig.urlString = ""
+        Keychain.clearTokens()
     }
 
     /// Route the shared session (and AsyncImage) through the mock.

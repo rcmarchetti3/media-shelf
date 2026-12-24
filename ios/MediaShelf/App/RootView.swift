@@ -35,12 +35,12 @@ struct RootView: View {
             ContentUnavailableView {
                 Label("Can't reach your server", systemImage: "wifi.slash")
             } description: {
-                Text(message)
+                Text("\(ServerConfig.urlString)\n\(message)")
             } actions: {
                 Button("Try again") { Task { await auth.retry() } }
                     .buttonStyle(.borderedProminent)
                     .foregroundStyle(Theme.onBrass)
-                Button("Sign out") { Task { await auth.signOut() } }
+                Button("Sign out or change server") { Task { await auth.signOut() } }
             }
             .shelfBackground()
         }
