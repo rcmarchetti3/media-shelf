@@ -94,6 +94,15 @@ enum Theme {
     /// Shadow every cover casts to its right, like it's leaning on the next one.
     static let coverShadow = Color.oklch(0.10, 0.02, 50, alpha: 0.55)
 
+    // MARK: Turntable platter (the `--vinyl-*` and `--sheen` tokens)
+
+    static let vinylGroove = Color.oklch(0.17, 0.01, 50)
+    static let vinylGrooveLight = Color.oklch(0.20, 0.012, 50)
+    static let vinylRim = Color.oklch(0.30, 0.01, 50, alpha: 0.5)
+    static let vinylLabel = Color.oklch(0.52, 0.06, 65)
+    static let vinylSpindle = Color.oklch(0.12, 0.01, 50)
+    static let sheen = Color.oklch(1, 0, 0, alpha: 0.07)
+
     // MARK: Status glows (the `.status-*` rules)
 
     static let glowCompleted = Color.oklch(0.60, 0.18, 150)

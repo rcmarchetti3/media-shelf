@@ -180,6 +180,7 @@ struct SearchWelcome: View {
         case .vinyl: "Discogs"
         case .book, .audiobook: "Google Books"
         case .movie, .documentary, .show: "TMDB"
+        case .game: "IGDB"
         }
     }
 

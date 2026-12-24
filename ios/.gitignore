@@ -2,6 +2,7 @@
 *.xcodeproj
 *.xcworkspace
 MediaShelf/Info.plist
+MediaShelf/MediaShelf.entitlements
 
 # Xcode user state
 xcuserdata/

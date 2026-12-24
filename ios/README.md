@@ -19,6 +19,21 @@ The `.xcodeproj` is gitignored. `project.yml` is the source of truth; rerun `xco
 
 In Xcode, pick your team under Signing & Capabilities once, then run on your phone or the iPhone Duo simulator.
 
+### Website links (needs the paid Apple Developer Program)
+
+The widget's **Spin this** button opens `https://shelf.marchettimedia.com/turntable?spin=<id>`. For that to open the app instead of Safari, the app has to claim the site's links, and Apple only allows that on a paid team. So it's a separate spec, left out of the normal build:
+
+1. Generate with `xcodegen generate --spec project-links.yml` and pick the paid team.
+2. Add `frontend/public/.well-known/apple-app-site-association` with that team's ID, then deploy the site:
+
+   ```json
+   {"applinks": {"details": [{"appIDs": ["TEAMID.com.rcmarchetti.mediashelf"], "components": [{"/": "/turntable"}, {"/": "/collection/*"}]}]}}
+   ```
+
+3. Reinstall the app. iOS reads the file at install time.
+
+With free signing the app stops opening after 7 days; run it from Xcode again to renew it. To test links without a paid team: `xcrun simctl openurl booted 'mediashelf://turntable?spin=<id>'`.
+
 ## First launch
 
 The sign-in screen asks for the server URL. That's wherever your `docker compose` stack is reachable from the phone, for example `http://rj-server:8080` on the LAN or your Tailscale address. The app stores it in UserDefaults and tokens in the Keychain.
@@ -38,6 +53,7 @@ MediaShelf/
     ├── Home/       Stats and recent shelf      (DashboardPage)
     ├── Shelf/      Collection grid and filters (CollectionPage)
     ├── Item/       Item detail and editing     (ItemDetailPage)
+    ├── Turntable/  Picks, play log, Spin this links (TurntablePage)
     ├── Search/     External search, add        (SearchPage)
     ├── Settings/   Profile, server, household  (SettingsPage)
     └── Recommendations/  On-device ranking, stubbed
@@ -66,6 +82,7 @@ If you've written React, `@Observable` is roughly a store, `@State` is `useState
 ## Not done yet
 
 - Recommendations. `RecommendationEngine.swift` has the types and the availability check, no ranking yet.
+- The web's For You, Up Next downloads, Coming soon, and Year in Review.
 - Custom fields (`/custom-fields`). Model and UI both missing.
 - Household admin in Settings lists users but doesn't edit them yet.
 - Offline cache. Everything fetches live.

@@ -213,7 +213,7 @@ private extension CollectionItem {
             guard let author = firstString(for: "authors") ?? metadata["author"]?.displayString,
                   !author.isEmpty else { return nil }
             return Lookup(type: mediaType, query: author)
-        case .movie, .documentary, .show:
+        case .movie, .documentary, .show, .game:
             return nil
         }
     }

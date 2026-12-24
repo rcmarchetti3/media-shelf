@@ -45,6 +45,12 @@ struct ShelfView: View {
     private func applyPendingRequest() -> Bool {
         guard let request = router.shelfRequest, request.id != handledRequestID else { return false }
         handledRequestID = request.id
+        // A link to one item opens it over whatever the shelf was showing.
+        if let itemID = request.itemID {
+            path = [itemID]
+            selectedID = itemID
+            return false
+        }
         path.removeAll()
         selectedID = nil
         model.favoritesOnly = false

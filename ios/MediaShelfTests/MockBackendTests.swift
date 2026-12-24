@@ -34,6 +34,31 @@ private func eventually(timeout: Duration = .seconds(5), _ condition: @MainActor
     return condition()
 }
 
+/// Every request fails, like a phone with no signal.
+private final class OfflineURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
+}
+
+/// Says the access token expired, then drops the connection on the refresh.
+private final class RefreshFailsURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, url.lastPathComponent != "refresh",
+              let response = HTTPURLResponse(url: url, statusCode: 401, httpVersion: "HTTP/1.1", headerFields: nil)
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 /// One serialized parent so the three suites below never run at the same
 /// time. `.serialized` on a suite is inherited by its nested suites; on
 /// sibling suites it is not, and they would trample the shared store.
@@ -117,7 +142,7 @@ struct APIClientAgainstMock {
 
         let vinyl = try await api.listCollection(.init(mediaType: .vinyl, pageSize: 100))
         #expect(vinyl.items.allSatisfy { $0.mediaType == .vinyl })
-        #expect(vinyl.total == 10)
+        #expect(vinyl.total == 9)
 
         let byTitle = try await api.listCollection(.init(sortBy: "title", sortOrder: "asc", pageSize: 3))
         #expect(byTitle.items.map(\.title) == ["Bulk Item 000", "Bulk Item 001", "Bulk Item 002"])
@@ -331,6 +356,126 @@ struct ShelfModelAgainstMock {
         model.remove(id: original.id)
         #expect(!model.items.contains { $0.id == original.id })
         #expect(model.total == MockFixtures.items.count - 1)
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct TurntableModelAgainstMock {
+
+    private func loadedModel() async -> TurntableModel {
+        let model = TurntableModel(api: freshClient(), pollInterval: .milliseconds(10))
+        await model.load()
+        return model
+    }
+
+    @Test("Loads owned records only, and nothing on the platter before a play")
+    func loads() async {
+        let model = await loadedModel()
+        #expect(model.isLoaded)
+        #expect(model.error == nil)
+        #expect(model.records.count == 4, "Three owned plus one letting go; the wishlist record stays out")
+        #expect(model.picks == nil)
+        #expect(model.hero == nil)
+        #expect(model.neverPlayed == 4)
+        #expect(!model.gatheringDust.contains { $0.title.contains("Talking Heads") }, "Letting go isn't suggested")
+    }
+
+    @Test("Spin this logs one play before anything has loaded, and Undo takes it back")
+    func spinAndUndo() async throws {
+        let model = TurntableModel(api: freshClient())
+        await model.play(MockFixtures.rumoursID)
+        #expect(MockStore.shared.plays.map(\.itemId) == [MockFixtures.rumoursID])
+        #expect(model.hero?.id == MockFixtures.rumoursID)
+        #expect(model.spinsThisWeek() == 1)
+        #expect(model.gatheringDust.last?.id == MockFixtures.rumoursID)
+
+        let notice = try #require(model.notice)
+        #expect(notice.text == "Logged Fleetwood Mac - Rumours")
+        await model.undo(notice)
+        #expect(MockStore.shared.plays.isEmpty)
+        #expect(model.recent.isEmpty)
+        #expect(model.notice == nil)
+    }
+
+    @Test("Two taps at once log one play")
+    func doubleTap() async {
+        let model = await loadedModel()
+        async let a: () = model.play(MockFixtures.rumoursID)
+        async let b: () = model.play(MockFixtures.rumoursID)
+        _ = await (a, b)
+        #expect(MockStore.shared.plays.count == 1)
+    }
+
+    @Test("A record that isn't yours says so and logs nothing")
+    func unknownRecord() async {
+        let model = await loadedModel()
+        await model.play(UUID())
+        #expect(model.notice?.text == "That record isn't on your shelf")
+        #expect(model.notice?.undo == nil)
+        #expect(MockStore.shared.plays.isEmpty)
+        #expect(!model.isLogging)
+    }
+
+    @Test("Asking polls until the picks are done")
+    func ask() async {
+        let model = await loadedModel()
+        await model.ask("  Mellow ")
+        #expect(model.picks?.mood == "Mellow")
+        #expect(model.picks?.picks.count == 3)
+        #expect(!model.isPicking)
+        #expect(MockStore.shared.requestLog.filter { $0 == "GET /turntable/ask/job-1" }.count == 2)
+    }
+
+    @Test("Don't suggest this marks the record Letting go, and Undo restores it")
+    func letGo() async throws {
+        let model = await loadedModel()
+        await model.ask("")
+        let pick = try #require(model.picks?.picks.first)
+        await model.letGo(pick)
+        #expect(MockStore.shared.items.first { $0.id == pick.id }?.status == "letting_go")
+        #expect(model.picks?.picks.contains { $0.id == pick.id } == false)
+
+        await model.undo(try #require(model.notice))
+        #expect(MockStore.shared.items.first { $0.id == pick.id }?.status == "owned")
+        #expect(model.picks?.picks.contains { $0.id == pick.id } == true)
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct AuthStoreAgainstMock {
+
+    @Test("Opening the app with the server down keeps you signed in")
+    func offlineLaunchKeepsSession() async {
+        _ = freshClient()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineURLProtocol.self]
+        let api = APIClient(session: URLSession(configuration: config))
+        let auth = AuthStore(api: api)
+        await auth.bootstrap()
+        guard case .unreachable = auth.state else { Issue.record("Got \(auth.state)"); return }
+        #expect(await api.hasSession)
+    }
+
+    @Test("Losing the connection during a token refresh keeps the tokens")
+    func offlineRefreshKeepsSession() async {
+        _ = freshClient()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RefreshFailsURLProtocol.self]
+        let api = APIClient(session: URLSession(configuration: config))
+        await #expect(throws: APIError.self) { _ = try await api.collectionStats() }
+        #expect(await api.hasSession)
+    }
+
+    @Test("A session the server turns down goes to sign in")
+    func rejectedSessionSignsOut() async {
+        let api = freshClient()
+        Keychain.set("stale", for: .accessToken)
+        Keychain.set("also-stale", for: .refreshToken)
+        let auth = AuthStore(api: api)
+        await auth.bootstrap()
+        #expect(auth.state == .signedOut)
     }
 }
 

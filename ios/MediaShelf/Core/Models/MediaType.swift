@@ -1,11 +1,11 @@
 // MediaType.swift
-// The six media types the backend accepts. Mirrors frontend/src/lib/statuses.ts
+// The seven media types the backend accepts. Mirrors frontend/src/lib/statuses.ts
 // and the regex on CollectionItemCreate in backend/app/schemas/collection.py.
 
 import SwiftUI
 
 enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
-    case vinyl, movie, show, book, audiobook, documentary
+    case vinyl, movie, show, book, audiobook, documentary, game
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .book: "Books"
         case .audiobook: "Audiobooks"
         case .documentary: "Documentaries"
+        case .game: "Games"
         }
     }
 
@@ -28,6 +29,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .book: "Book"
         case .audiobook: "Audiobook"
         case .documentary: "Documentary"
+        case .game: "Game"
         }
     }
 
@@ -40,6 +42,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .book: "book"
         case .audiobook: "headphones"
         case .documentary: "video"
+        case .game: "gamecontroller"
         }
     }
 
@@ -51,15 +54,17 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .book, .audiobook: "books"
         case .movie, .documentary: "movies"
         case .show: "shows"
+        case .game: "games"
         }
     }
 
     var statuses: [ItemStatus] {
         switch self {
-        case .vinyl: [.owned, .wishlist]
+        case .vinyl: [.owned, .wishlist, .lettingGo]
         case .book, .audiobook: [.reading, .completed, .wishlist, .dropped]
         case .movie, .documentary: [.watched, .wantToWatch]
         case .show: [.watching, .completed, .wantToWatch, .dropped]
+        case .game: [.playing, .wantToPlay, .beat, .dropped]
         }
     }
 
@@ -68,17 +73,20 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .vinyl: .owned
         case .book, .audiobook: .wishlist
         case .movie, .documentary, .show: .wantToWatch
+        case .game: .wantToPlay
         }
     }
 
     /// Cover art aspect ratio (width / height), matching the `.type-*`
     /// rules in index.css: sleeves and jewel cases are square, books are a
-    /// trade paperback, movie cases are a little narrower.
+    /// trade paperback, movie cases are a little narrower,
+    /// game cases are 3:4.
     var coverAspect: CGFloat {
         switch self {
         case .vinyl, .audiobook: 1
         case .book: 105 / 150
         case .movie, .show, .documentary: 92 / 136
+        case .game: 3 / 4
         }
     }
 }

@@ -206,6 +206,34 @@ final class MediaShelfUITests: XCTestCase {
         XCTAssertFalse(app.buttons["shelf.item.Castle Rock"].exists)
     }
 
+    // MARK: Turntable
+
+    /// The widget's "Spin this" link: opens Turntable, logs once, offers Undo.
+    @MainActor
+    func testSpinLinkLogsThePlay() {
+        let app = launch(extra: ["--mock-link=mediashelf://turntable?spin=00000000-0000-0000-0000-00000000B001"])
+        let notice = app.staticTexts["turntable.notice"]
+        assertExists(notice, "The link should log a play", in: app)
+        XCTAssertEqual(notice.label, "Logged Fleetwood Mac - Rumours")
+        assertExists(app.buttons["turntable.hero"], "The record should be on the platter", in: app)
+
+        app.buttons["turntable.undo"].tap()
+        XCTAssertTrue(app.buttons["turntable.hero"].waitForNonExistence(timeout: 5), "Undo should clear the platter")
+    }
+
+    @MainActor
+    func testPickAndPlay() {
+        let app = launch()
+        let pick = app.buttons["turntable.pick"]
+        openTab("Turntable", in: app, expecting: pick)
+        pick.tap()
+        let play = app.buttons["turntable.play.Fleetwood Mac - Rumours"]
+        assertExists(play, timeout: 15, "No picks came back", in: app)
+        while !play.isHittable { app.swipeUp() }
+        play.tap()
+        assertExists(app.staticTexts["turntable.notice"], "Playing a pick should log it", in: app)
+    }
+
     // MARK: Search
 
     /// The Search tab is a search field in the tab bar on iOS 26. Tapping the

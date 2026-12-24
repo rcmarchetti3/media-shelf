@@ -6,6 +6,7 @@
 //   book        tall, dark spine on the left, page edges on the right
 //   movie/show/documentary
 //               DVD case: narrow spine, plastic sheen across the top
+//   game        3:4 keep-case: slimmer spine, sheen
 //   audiobook   CD jewel case: thin blue spine, disc peeking bottom-right
 //
 // A status glow (`.status-*`) is an inset 2pt ring plus a soft outer glow.
@@ -113,7 +114,7 @@ struct MediaCover<Caption: View>: View {
                 Spacer(minLength: 0)
             }
 
-        case .movie, .show, .documentary:
+        case .movie, .show, .documentary, .game:
             // Case spine and plastic sheen.
             ZStack(alignment: .topLeading) {
                 LinearGradient(
@@ -123,7 +124,7 @@ struct MediaCover<Caption: View>: View {
                 LinearGradient(
                     colors: [.oklch(0.16, 0.01, 50), .oklch(0.23, 0.02, 52), .oklch(0.18, 0.01, 50)],
                     startPoint: .leading, endPoint: .trailing)
-                .frame(width: w * 0.098)
+                .frame(width: w * (mediaType == .game ? 0.065 : 0.098))
             }
             .frame(width: w, height: h, alignment: .topLeading)
 

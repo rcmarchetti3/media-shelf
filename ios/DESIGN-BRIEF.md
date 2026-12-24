@@ -22,12 +22,13 @@ Target: iOS 27, iPhone Duo first, but it has to work on any iPhone. Deployed by 
 
 ## Navigation model
 
-Tab bar with four tabs:
+Tab bar with five tabs:
 
 | Tab | Symbol | What it is |
 |---|---|---|
 | Home | `house` | Dashboard: stats and recently added |
 | Shelf | `books.vertical` | The collection, filterable by media type |
+| Turntable | `opticaldisc` | What to play, and a log of what you put on |
 | Search | `magnifyingglass` | Search external sources and add to shelf |
 | Settings | `gear` | Profile, server, household admin |
 

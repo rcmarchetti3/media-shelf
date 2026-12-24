@@ -14,7 +14,16 @@ actor APIClient {
     private let session: URLSession
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
-    private var refreshTask: Task<Bool, Never>?
+    private var refreshTask: Task<RefreshOutcome, Never>?
+
+    /// A refresh the server turned down ends the session. One that never got
+    /// an answer (no signal, server restarting) must not: the tokens are
+    /// still good and the next try can succeed.
+    private enum RefreshOutcome {
+        case refreshed
+        case rejected
+        case failed(any Error)
+    }
 
     /// Called once when a refresh fails and the tokens are cleared, so
     /// AuthStore can drop the app back to sign in. Set by AuthStore.
@@ -137,6 +146,58 @@ actor APIClient {
             query: [.init(name: "q", value: query), .init(name: "page", value: String(page))])
     }
 
+    // MARK: - Turntable (turntable/router.py, plays/router.py, tuneshine/router.py)
+
+    /// GET /turntable/records
+    func turntableRecords() async throws -> [TurntableRecord] {
+        try await send(.get, "/turntable/records")
+    }
+
+    /// GET /turntable/picks. Nil when nothing has been picked yet.
+    func turntablePicks() async throws -> SavedPicks? {
+        try await send(.get, "/turntable/picks")
+    }
+
+    /// POST /turntable/ask. Picking runs on the server; poll `turntableAsk`.
+    func askTurntable(mood: String) async throws -> AskStarted {
+        try await send(.post, "/turntable/ask", body: ["mood": mood])
+    }
+
+    /// GET /turntable/ask/{job_id}
+    func turntableAsk(_ jobID: String) async throws -> AskJob {
+        try await send(.get, "/turntable/ask/\(jobID)")
+    }
+
+    /// GET /plays?limit=
+    func recentPlays(limit: Int) async throws -> [Play] {
+        try await send(.get, "/plays", query: [.init(name: "limit", value: String(limit))])
+    }
+
+    /// POST /plays
+    func logPlay(_ itemID: UUID) async throws -> Play {
+        try await send(.post, "/plays", body: PlayCreate(itemId: itemID))
+    }
+
+    /// DELETE /plays/{id}
+    func deletePlay(_ playID: UUID) async throws {
+        try await sendVoid(.delete, "/plays/\(playID.uuidString.lowercased())")
+    }
+
+    /// GET /tuneshine
+    func tuneshine() async throws -> TuneshineStatus {
+        try await send(.get, "/tuneshine")
+    }
+
+    /// POST /tuneshine/{item_id}
+    func showOnTuneshine(_ itemID: UUID) async throws -> TuneshineShowing {
+        try await send(.post, "/tuneshine/\(itemID.uuidString.lowercased())")
+    }
+
+    /// DELETE /tuneshine
+    func stopTuneshine() async throws {
+        try await sendVoid(.delete, "/tuneshine")
+    }
+
     // MARK: - Users (users/router.py)
 
     /// GET /users/
@@ -199,12 +260,16 @@ actor APIClient {
         }
 
         if http.statusCode == 401, authenticated, !isRetry {
-            if await refreshTokens() {
+            switch await refreshTokens() {
+            case .refreshed:
                 return try await perform(method, path, query: query, body: body, authenticated: true, isRetry: true)
+            case .failed(let error):
+                throw error
+            case .rejected:
+                Keychain.clearTokens()
+                onSessionExpired?()
+                throw APIError.unauthorized
             }
-            Keychain.clearTokens()
-            onSessionExpired?()
-            throw APIError.unauthorized
         }
 
         guard (200..<300).contains(http.statusCode) else {
@@ -238,24 +303,26 @@ actor APIClient {
     }
 
     /// POST /auth/refresh. Coalesces concurrent callers onto one refresh.
-    private func refreshTokens() async -> Bool {
+    private func refreshTokens() async -> RefreshOutcome {
         if let refreshTask { return await refreshTask.value }
-        let task = Task<Bool, Never> {
-            guard let refresh = Keychain.get(.refreshToken) else { return false }
+        let task = Task<RefreshOutcome, Never> {
+            guard let refresh = Keychain.get(.refreshToken) else { return .rejected }
             do {
                 let tokens: TokenResponse = try await send(
                     .post, "/auth/refresh", body: RefreshRequest(refreshToken: refresh),
                     authenticated: false)
                 store(tokens)
-                return true
+                return .refreshed
+            } catch APIError.http(let status, _) where (400..<500).contains(status) {
+                return .rejected
             } catch {
-                return false
+                return .failed(error)
             }
         }
         refreshTask = task
-        let ok = await task.value
+        let outcome = await task.value
         refreshTask = nil
-        return ok
+        return outcome
     }
 
     private func store(_ tokens: TokenResponse) {

@@ -13,11 +13,13 @@ final class AuthStore {
         case checking          // app just launched, asking /auth/me
         case signedOut
         case signedIn(User)
+        case unreachable(String)  // signed in, but the server didn't answer
 
         static func == (lhs: State, rhs: State) -> Bool {
             switch (lhs, rhs) {
             case (.checking, .checking), (.signedOut, .signedOut): true
             case (.signedIn(let a), .signedIn(let b)): a.id == b.id
+            case (.unreachable(let a), .unreachable(let b)): a == b
             default: false
             }
         }
@@ -38,7 +40,8 @@ final class AuthStore {
     }
 
     /// Called once on launch. If there's a refresh token and a server, try to
-    /// resume the session; otherwise land on sign in.
+    /// resume the session; otherwise land on sign in. No answer from the
+    /// server keeps the tokens, so opening the app offline doesn't sign you out.
     func bootstrap() async {
         await api.setSessionExpiredHandler { [weak self] in
             Task { @MainActor in self?.state = .signedOut }
@@ -49,10 +52,19 @@ final class AuthStore {
         }
         do {
             state = .signedIn(try await api.me())
-        } catch {
-            await api.signOut()
+        } catch APIError.unauthorized {
             state = .signedOut
+        } catch APIError.http(let status, _) where status == 401 || status == 403 {
+            await signOut()
+        } catch {
+            state = .unreachable(error.localizedDescription)
         }
+    }
+
+    /// Try again from the "can't reach your server" screen.
+    func retry() async {
+        state = .checking
+        await bootstrap()
     }
 
     func signIn(username: String, password: String) async {

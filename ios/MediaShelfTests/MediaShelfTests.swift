@@ -9,7 +9,8 @@ import Testing
 struct ItemStatusTests {
     @Test("Every known raw value round-trips")
     func rawValuesRoundTrip() {
-        for raw in ["owned", "wishlist", "reading", "in_progress", "completed", "dropped", "watched", "want_to_watch", "watching"] {
+        for raw in ["owned", "wishlist", "reading", "in_progress", "completed", "dropped", "watched", "want_to_watch", "watching",
+                    "playing", "want_to_play", "beat", "letting_go"] {
             let status = ItemStatus(rawValue: raw)
             #expect(status.rawValue == raw)
             if case .other = status { Issue.record("\(raw) decoded as .other") }
@@ -36,11 +37,12 @@ struct ItemStatusTests {
 struct MediaTypeTests {
     @Test("Statuses per type match statuses.ts")
     func statusesPerType() {
-        #expect(MediaType.vinyl.statuses == [.owned, .wishlist])
+        #expect(MediaType.vinyl.statuses == [.owned, .wishlist, .lettingGo])
         #expect(MediaType.book.statuses == [.reading, .completed, .wishlist, .dropped])
         #expect(MediaType.audiobook.statuses == MediaType.book.statuses)
         #expect(MediaType.movie.statuses == [.watched, .wantToWatch])
         #expect(MediaType.documentary.statuses == MediaType.movie.statuses)
+        #expect(MediaType.game.statuses == [.playing, .wantToPlay, .beat, .dropped])
         #expect(MediaType.show.statuses == [.watching, .completed, .wantToWatch, .dropped])
     }
 
@@ -51,16 +53,16 @@ struct MediaTypeTests {
         }
     }
 
-    @Test("Search endpoints collapse onto the four backend routes")
+    @Test("Search endpoints collapse onto the five backend routes")
     func searchEndpoints() {
-        #expect(Set(MediaType.allCases.map(\.searchEndpoint)) == ["vinyl", "books", "movies", "shows"])
+        #expect(Set(MediaType.allCases.map(\.searchEndpoint)) == ["vinyl", "books", "movies", "shows", "games"])
     }
 
     @Test("Square covers for discs, portrait for everything else")
     func coverAspects() {
         #expect(MediaType.vinyl.coverAspect == 1)
         #expect(MediaType.audiobook.coverAspect == 1)
-        for type in [MediaType.book, .movie, .show, .documentary] {
+        for type in [MediaType.book, .movie, .show, .documentary, .game] {
             #expect(type.coverAspect < 1)
         }
     }
@@ -154,5 +156,48 @@ struct AppRouterTests {
 
         router.showShelf(nil)
         #expect(router.shelfRequest?.mediaType == nil)
+    }
+
+    @Test("Links the web app uses open the same place here")
+    func parsesLinks() throws {
+        let id = UUID()
+        let cases: [(String, AppRouter.Link?)] = [
+            ("https://shelf.marchettimedia.com/turntable?spin=\(id.uuidString.lowercased())", .turntable(spin: id)),
+            ("mediashelf://turntable?spin=\(id.uuidString)", .turntable(spin: id)),
+            ("https://shelf.marchettimedia.com/turntable", .turntable(spin: nil)),
+            ("https://shelf.marchettimedia.com/turntable?spin=1", .turntable(spin: nil)),
+            ("https://shelf.marchettimedia.com/collection/\(id.uuidString)", .item(id)),
+            ("https://shelf.marchettimedia.com/collection", nil),
+            ("https://shelf.marchettimedia.com/settings", nil),
+        ]
+        for (text, expected) in cases {
+            #expect(AppRouter.link(from: try #require(URL(string: text))) == expected, "\(text)")
+        }
+    }
+
+    @Test("A spin is handed over once")
+    func spinIsTakenOnce() throws {
+        let id = UUID()
+        let router = AppRouter()
+        router.open(try #require(URL(string: "mediashelf://turntable?spin=\(id.uuidString)")))
+        #expect(router.tab == .turntable)
+        #expect(router.takeSpin() == id)
+        #expect(router.takeSpin() == nil)
+    }
+}
+
+@MainActor
+struct PlayedAgoTests {
+    @Test("Counts calendar days, not 24-hour blocks")
+    func calendarDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        func date(_ day: Int, _ hour: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour)))
+        }
+        let now = try date(24, 1)
+        #expect(TurntableModel.playedAgo(try date(24, 0), now: now, calendar: calendar) == "today")
+        #expect(TurntableModel.playedAgo(try date(23, 23), now: now, calendar: calendar) == "yesterday")
+        #expect(TurntableModel.playedAgo(try date(12, 12), now: now, calendar: calendar) == "12 days ago")
     }
 }

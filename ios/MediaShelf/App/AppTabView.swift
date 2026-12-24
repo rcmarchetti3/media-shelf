@@ -1,5 +1,5 @@
 // AppTabView.swift
-// The four tabs from the brief. Replaces the Sidebar + AppLayout in
+// The four tabs from the brief, plus Turntable. Replaces the Sidebar + AppLayout in
 // frontend/src/components/layout/.
 //
 // iPhone Duo moves this tab bar to the side on the outer display. That's the
@@ -14,7 +14,7 @@
 import SwiftUI
 
 struct AppTabView: View {
-    @State private var router = AppRouter()
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         @Bindable var router = router
@@ -25,6 +25,9 @@ struct AppTabView: View {
             Tab("Shelf", systemImage: "books.vertical", value: .shelf) {
                 ShelfView()
             }
+            Tab("Turntable", systemImage: "opticaldisc", value: .turntable) {
+                TurntableView()
+            }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
                 SearchView()
             }
@@ -32,6 +35,5 @@ struct AppTabView: View {
                 SettingsView()
             }
         }
-        .environment(router)
     }
 }

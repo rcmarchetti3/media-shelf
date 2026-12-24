@@ -40,6 +40,11 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
           - UIInterfaceOrientationPortraitUpsideDown
+        # mediashelf://turntable?spin=<id>, for testing links. Works with free
+        # signing; the widget can't use it, since it only opens https links.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.rcmarchetti.mediashelf
+            CFBundleURLSchemes: [mediashelf]
         # The server is self-hosted. Public hostnames (a Cloudflare tunnel) must
         # use https. Plain http is allowed only for local-network hosts: bare
         # names like rj-server, .local, and IP addresses. Anything else typed

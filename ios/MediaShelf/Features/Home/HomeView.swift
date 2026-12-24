@@ -6,7 +6,7 @@
 // added shelf, and "You might like" (see Features/Recommendations).
 //
 // Compact (outer display): plaques in 2 columns. Regular (inner display):
-// plaques in one row of 6, bigger covers.
+// plaques in rows of 4, bigger covers.
 
 import SwiftUI
 
@@ -20,7 +20,7 @@ struct HomeView: View {
     @Namespace private var coverZoom
 
     private var statColumns: [GridItem] {
-        let count = sizeClass == .regular ? 6 : 2
+        let count = sizeClass == .regular ? 4 : 2
         return Array(repeating: GridItem(.flexible(), spacing: 12), count: count)
     }
 
@@ -450,7 +450,7 @@ struct PlaqueButtonStyle: ButtonStyle {
                 SpotlightCard(item: PreviewData.items[0], zoomNamespace: ns)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     ForEach(Array(MediaType.allCases.enumerated()), id: \.element) { i, type in
-                        Button {} label: { StatTile(type: type, count: [127, 25, 47, 9, 5, 10][i]) }
+                        Button {} label: { StatTile(type: type, count: [127, 25, 47, 9, 5, 10, 12][i]) }
                             .buttonStyle(PlaqueButtonStyle())
                     }
                 }

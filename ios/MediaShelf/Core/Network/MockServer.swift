@@ -6,7 +6,8 @@
 // model run their real code paths; only the bytes on the wire are faked.
 // Launch the app with `--mock-server` and it answers every /api/v1 route
 // from an in-memory store seeded with MockFixtures. Add `--mock-signed-in`
-// to skip the sign-in screen, or `--mock-empty` for a shelf with nothing on it.
+// to skip the sign-in screen, `--mock-empty` for a shelf with nothing on it,
+// or `--mock-link=<url>` to open a link as if it came from the widget.
 //
 // The mock has one account:
 //     username  tester
@@ -26,6 +27,11 @@ enum MockServer {
     static let refreshToken = "mock-refresh-token"
 
     static var isRequested: Bool { CommandLine.arguments.contains("--mock-server") }
+
+    static var requestedLink: URL? {
+        let prefix = "--mock-link="
+        return CommandLine.arguments.first { $0.hasPrefix(prefix) }.flatMap { URL(string: String($0.dropFirst(prefix.count))) }
+    }
 
     /// Call once at app start. No-op unless `--mock-server` is present.
     static func installIfRequested() {
@@ -64,6 +70,9 @@ final class MockStore: @unchecked Sendable {
     private var _items: [CollectionItem] = []
     private var _user = MockFixtures.user
     private var _searchResults = MockFixtures.searchResults
+    private var _plays: [Play] = []
+    private var _picks: SavedPicks?
+    private var _pollsLeft = 0
     private(set) var requestLog: [String] = []
 
     var items: [CollectionItem] { lock.withLock { _items } }
@@ -75,7 +84,50 @@ final class MockStore: @unchecked Sendable {
             _items = items
             _searchResults = searchResults
             _user = MockFixtures.user
+            _plays = []
+            _picks = nil
+            _pollsLeft = 0
             requestLog = []
+        }
+    }
+
+    // MARK: Turntable
+
+    var plays: [Play] { lock.withLock { _plays } }
+    var picks: SavedPicks? { lock.withLock { _picks } }
+
+    /// Owned vinyl, with the artist split off the title and the last play filled in.
+    var records: [TurntableRecord] {
+        lock.withLock {
+            _items.filter { $0.mediaType == .vinyl && ($0.status == "owned" || $0.status == "letting_go") }.map { item in
+                TurntableRecord(id: item.id, title: item.title,
+                                artist: item.title.components(separatedBy: " - ").first ?? "",
+                                imageUrl: item.imageUrl,
+                                lastPlayedAt: _plays.filter { $0.itemId == item.id }.map(\.playedAt).max(),
+                                suggestable: item.status == "owned")
+            }
+        }
+    }
+
+    func addPlay(_ play: Play) { lock.withLock { _plays.insert(play, at: 0) } }
+
+    func removePlay(_ id: UUID) -> Bool {
+        lock.withLock {
+            let before = _plays.count
+            _plays.removeAll { $0.id == id }
+            return _plays.count < before
+        }
+    }
+
+    /// Picking says "pending" once before it's done, like the real thing.
+    func startPicking(_ picks: SavedPicks) {
+        lock.withLock { _picks = picks; _pollsLeft = 1 }
+    }
+
+    func isStillPicking() -> Bool {
+        lock.withLock {
+            defer { _pollsLeft = max(0, _pollsLeft - 1) }
+            return _pollsLeft > 0
         }
     }
 
@@ -216,7 +268,8 @@ enum MockRouter {
             let items = store.items
             func count(_ t: MediaType) -> Int { items.filter { $0.mediaType == t }.count }
             return ok(CollectionStats(total: items.count, vinyl: count(.vinyl), book: count(.book), movie: count(.movie),
-                                      show: count(.show), documentary: count(.documentary), audiobook: count(.audiobook)))
+                                      show: count(.show), documentary: count(.documentary), audiobook: count(.audiobook),
+                                      game: count(.game)))
 
         case ("POST", "/collection"):
             guard let typeRaw = json["media_type"]?.displayString, let type = MediaType(rawValue: typeRaw),
@@ -241,6 +294,8 @@ enum MockRouter {
         default:
             break
         }
+
+        if let reply = turntable(method, path, json: json, store: store) { return reply }
 
         // /collection/{id}
         if path.hasPrefix("/collection/"), let id = UUID(uuidString: String(path.dropFirst("/collection/".count))) {
@@ -296,6 +351,47 @@ enum MockRouter {
             return ok(UserListItem(id: u.id, username: u.username, displayName: u.displayName, role: u.role))
         default:
             return error(404, "Not found")
+        }
+    }
+
+    // MARK: Turntable
+
+    private static func turntable(_ method: String, _ path: String, json: [String: JSONValue], store: MockStore) -> Reply? {
+        switch (method, path) {
+        case ("GET", "/turntable/records"):
+            return ok(store.records)
+        case ("GET", "/turntable/picks"):
+            return ok(store.picks)
+        case ("POST", "/turntable/ask"):
+            let picks = store.records.filter(\.suggestable).prefix(3).map {
+                TurntablePick(item: $0, reason: "Suits the mood")
+            }
+            store.startPicking(SavedPicks(mood: json["mood"]?.displayString ?? "", createdAt: .now,
+                                          picks: Array(picks), fallback: false, message: nil))
+            return ok(AskStarted(jobId: "job-1"), status: 202)
+        case ("GET", "/turntable/ask/job-1"):
+            guard !store.isStillPicking(), let picks = store.picks else {
+                return ok(AskJob(status: "pending", picks: [], fallback: false, message: nil))
+            }
+            return ok(AskJob(status: "done", picks: picks.picks, fallback: false, message: nil))
+        case ("GET", "/plays"):
+            return ok(store.plays)
+        case ("POST", "/plays"):
+            guard let id = json["item_id"]?.displayString.flatMap(UUID.init(uuidString:)),
+                  let record = store.records.first(where: { $0.id == id })
+            else { return error(404, "Item not found") }
+            let play = Play(id: UUID(), itemId: id, playedAt: .now, title: record.title,
+                            artist: record.artist, imageUrl: record.imageUrl)
+            store.addPlay(play)
+            return ok(play, status: 201)
+        case ("GET", "/tuneshine"):
+            return ok(TuneshineStatus(enabled: false, showing: nil))
+        case ("DELETE", _) where path.hasPrefix("/plays/"):
+            guard let id = UUID(uuidString: String(path.dropFirst("/plays/".count))), store.removePlay(id)
+            else { return error(404, "Play not found") }
+            return Reply(status: 204, body: Data())
+        default:
+            return nil
         }
     }
 
@@ -385,13 +481,15 @@ enum MockFixtures {
 
     static func cover(_ name: String) -> String { "\(MockServer.baseURLString)/covers/\(name).png" }
 
-    private static func item(_ title: String, _ type: MediaType, status: String?, rating: Int? = nil,
+    static let rumoursID = UUID(uuidString: "00000000-0000-0000-0000-00000000B001")!
+
+    private static func item(_ title: String, _ type: MediaType, id: UUID = UUID(), status: String?, rating: Int? = nil,
                              favorite: Bool = false, cover: String? = nil, daysAgo: Int,
                              externalID: String? = nil, metadata: [String: JSONValue] = [:],
                              notes: String? = nil, tags: [String] = []) -> CollectionItem {
         let added = Date(timeIntervalSince1970: 1_760_000_000 - Double(daysAgo) * 86_400)
         return CollectionItem(
-            id: UUID(), userId: userID, mediaType: type, externalId: externalID ?? "ext-\(title.hashValue)",
+            id: id, userId: userID, mediaType: type, externalId: externalID ?? "ext-\(title.hashValue)",
             title: title, imageUrl: cover, metadata: metadata, rating: rating, status: status, notes: notes,
             tags: tags, isFavorite: favorite, addedAt: added, updatedAt: added, addedByName: "Tess Tester")
     }
@@ -402,7 +500,7 @@ enum MockFixtures {
         item("Andor", .show, status: "watching", rating: 5, favorite: true, cover: cover("andor"), daysAgo: 0,
              metadata: ["overview": .string("Prequel series to Rogue One."), "first_air_date": .string("2022-09-21"),
                         "current_season": .number(2), "total_seasons": .number(2)]),
-        item("Fleetwood Mac - Rumours", .vinyl, status: "owned", rating: 5, cover: cover("rumours"), daysAgo: 1,
+        item("Fleetwood Mac - Rumours", .vinyl, id: rumoursID, status: "owned", rating: 5, cover: cover("rumours"), daysAgo: 1,
              externalID: "discogs-rumours",
              metadata: ["label": .string("Warner Bros."), "year": .string("1977"), "genres": .array([.string("Rock")])]),
         item("A Knight of the Seven Kingdoms", .book, status: "completed", rating: 4, cover: cover("knight"), daysAgo: 2,
@@ -426,6 +524,10 @@ enum MockFixtures {
         item("Dune", .book, status: "reading", rating: 5, cover: cover("dune"), daysAgo: 11,
              metadata: ["authors": .array([.string("Frank Herbert")])],
              notes: "Reading the Deluxe Edition.", tags: ["sci-fi", "classic"]),
+        item("Hades", .game, status: "beat", cover: cover("hades"), daysAgo: 12),
+        item("Miles Davis - Kind of Blue", .vinyl, status: "owned", cover: cover("kindofblue"), daysAgo: 13),
+        item("Nina Simone - Pastel Blues", .vinyl, status: "owned", cover: cover("pastelblues"), daysAgo: 14),
+        item("Talking Heads - Remain in Light", .vinyl, status: "letting_go", daysAgo: 15),
     ]
 
     /// Lots of filler for paging tests.

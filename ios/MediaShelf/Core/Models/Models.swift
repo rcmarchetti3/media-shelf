@@ -118,6 +118,7 @@ struct CollectionStats: Codable, Sendable {
     let show: Int
     let documentary: Int
     let audiobook: Int
+    let game: Int
 
     func count(for type: MediaType) -> Int {
         switch type {
@@ -127,8 +128,77 @@ struct CollectionStats: Codable, Sendable {
         case .show: show
         case .documentary: documentary
         case .audiobook: audiobook
+        case .game: game
         }
     }
+}
+
+// MARK: - Turntable (turntable/router.py, plays/router.py, tuneshine/router.py)
+
+struct TurntableRecord: Codable, Identifiable, Sendable, Hashable {
+    let id: UUID
+    let title: String
+    let artist: String
+    let imageUrl: String?
+    let lastPlayedAt: Date?
+    /// False for Letting go records: still yours to log, but never suggested.
+    let suggestable: Bool
+
+    var imageURL: URL? { imageUrl.flatMap(URL.init(string:)) }
+}
+
+struct TurntablePick: Codable, Identifiable, Sendable, Hashable {
+    let item: TurntableRecord
+    let reason: String?
+
+    var id: UUID { item.id }
+}
+
+struct SavedPicks: Codable, Sendable {
+    let mood: String
+    let createdAt: Date?
+    var picks: [TurntablePick]
+    let fallback: Bool
+    let message: String?
+}
+
+struct AskStarted: Codable, Sendable {
+    let jobId: String
+}
+
+struct AskJob: Codable, Sendable {
+    /// "pending", "done", or anything else for a failed ask.
+    let status: String
+    let picks: [TurntablePick]
+    let fallback: Bool
+    let message: String?
+}
+
+struct Play: Codable, Identifiable, Sendable, Hashable {
+    let id: UUID
+    let itemId: UUID
+    let playedAt: Date
+    let title: String
+    let artist: String
+    let imageUrl: String?
+
+    var imageURL: URL? { imageUrl.flatMap(URL.init(string:)) }
+}
+
+struct PlayCreate: Encodable, Sendable {
+    let itemId: UUID
+}
+
+struct TuneshineShowing: Codable, Sendable, Hashable {
+    let itemId: UUID
+    let title: String
+    let artist: String
+    let clearsAt: Date
+}
+
+struct TuneshineStatus: Codable, Sendable {
+    let enabled: Bool
+    var showing: TuneshineShowing?
 }
 
 // MARK: - Search (schemas/search.py)

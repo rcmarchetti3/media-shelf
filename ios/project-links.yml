@@ -1,0 +1,14 @@
+# The normal project plus website links (Associated Domains), which need a
+# paid Apple Developer team. See "Website links" in README.md.
+# Run `xcodegen generate --spec project-links.yml`.
+
+include:
+  - project.yml
+
+targets:
+  MediaShelf:
+    entitlements:
+      path: MediaShelf/MediaShelf.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - applinks:shelf.marchettimedia.com

@@ -9,6 +9,7 @@ import SwiftUI
 enum ItemStatus: Hashable, Sendable {
     case owned, wishlist, reading, inProgress, completed, dropped
     case watched, wantToWatch, watching
+    case playing, wantToPlay, beat, lettingGo
     case other(String)
 
     init(rawValue: String) {
@@ -22,6 +23,10 @@ enum ItemStatus: Hashable, Sendable {
         case "watched": self = .watched
         case "want_to_watch": self = .wantToWatch
         case "watching": self = .watching
+        case "playing": self = .playing
+        case "want_to_play": self = .wantToPlay
+        case "beat": self = .beat
+        case "letting_go": self = .lettingGo
         default: self = .other(rawValue)
         }
     }
@@ -37,6 +42,10 @@ enum ItemStatus: Hashable, Sendable {
         case .watched: "watched"
         case .wantToWatch: "want_to_watch"
         case .watching: "watching"
+        case .playing: "playing"
+        case .wantToPlay: "want_to_play"
+        case .beat: "beat"
+        case .lettingGo: "letting_go"
         case .other(let s): s
         }
     }
@@ -52,17 +61,21 @@ enum ItemStatus: Hashable, Sendable {
         case .watched: "Watched"
         case .wantToWatch: "Want to Watch"
         case .watching: "Watching"
+        case .playing: "Playing"
+        case .wantToPlay: "Want to Play"
+        case .beat: "Beat"
+        case .lettingGo: "Letting go"
         case .other(let s): s.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
 
     var symbol: String {
         switch self {
-        case .completed, .watched: "checkmark"
-        case .reading, .watching, .inProgress: "play.fill"
+        case .completed, .watched, .beat: "checkmark"
+        case .reading, .watching, .playing, .inProgress: "play.fill"
         case .owned: "circle.fill"
-        case .wishlist, .wantToWatch: "heart"
-        case .dropped: "xmark"
+        case .wishlist, .wantToWatch, .wantToPlay: "heart"
+        case .dropped, .lettingGo: "xmark"
         case .other: "circle"
         }
     }
@@ -70,10 +83,10 @@ enum ItemStatus: Hashable, Sendable {
     /// The ring and glow around the cover. Nil means no glow (unknown status).
     var glow: Color? {
         switch self {
-        case .completed, .watched: Theme.glowCompleted
-        case .reading, .watching, .inProgress: Theme.glowInProgress
-        case .wishlist, .wantToWatch: Theme.glowWishlist
-        case .dropped: Theme.glowDropped.opacity(0.8)
+        case .completed, .watched, .beat: Theme.glowCompleted
+        case .reading, .watching, .playing, .inProgress: Theme.glowInProgress
+        case .wishlist, .wantToWatch, .wantToPlay: Theme.glowWishlist
+        case .dropped, .lettingGo: Theme.glowDropped.opacity(0.8)
         case .owned: Theme.glowOwned.opacity(0.7)
         case .other: nil
         }

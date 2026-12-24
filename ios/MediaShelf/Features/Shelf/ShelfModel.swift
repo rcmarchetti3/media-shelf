@@ -45,7 +45,8 @@ final class ShelfModel {
     init(api: APIClient = .shared) { self.api = api }
 
     var availableStatuses: [ItemStatus] {
-        mediaType?.statuses ?? [.owned, .wishlist, .reading, .inProgress, .completed, .dropped, .watched, .wantToWatch, .watching]
+        mediaType?.statuses ?? [.owned, .wishlist, .reading, .inProgress, .completed, .dropped, .watched, .wantToWatch, .watching,
+                                 .playing, .wantToPlay, .beat, .lettingGo]
     }
 
     func loadIfEmpty() async {
