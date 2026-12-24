@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { playedAgo } from "@/lib/plays";
@@ -59,6 +59,22 @@ export function TurntablePage() {
   // "This week" is measured from when the page opened; render stays pure
   const [openedAt] = useState(() => Date.now());
   const { records, recent, loaded, play, removePlay, tuneshine } = useTurntable(PLAY_HISTORY);
+
+  // "Spin this" from the iPhone widget opens /turntable?spin=<record id>: log it once, like a search pick
+  const [params, setParams] = useSearchParams();
+  const spinId = params.get("spin");
+  const spun = useRef(false);
+  useEffect(() => {
+    if (!spinId || !loaded || spun.current) return;
+    spun.current = true;
+    const record = records.find((r) => r.id === spinId);
+    if (record) void play(record);
+    else toast.error("That record isn't on your shelf");
+    setParams((p) => {
+      p.delete("spin");
+      return p;
+    }, { replace: true });
+  }, [spinId, loaded, records, play, setParams]);
 
   // Last time's picks; don't let a slow load overwrite a newer ask
   useEffect(() => {
