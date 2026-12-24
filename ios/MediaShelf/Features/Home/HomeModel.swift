@@ -23,7 +23,8 @@ final class HomeModel {
         error = nil
         do {
             async let stats = api.collectionStats()
-            async let recent = api.listCollection(.init(sortBy: "added_at", sortOrder: "desc", pageSize: 12))
+            async let recent = api.listCollection(.init(
+                excludedStatuses: ItemStatus.wants, sortBy: "added_at", sortOrder: "desc", pageSize: 12))
             self.stats = try await stats
             self.recent = try await recent.items
         } catch {

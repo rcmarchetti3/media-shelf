@@ -19,6 +19,8 @@ struct ItemDetailView: View {
     var onChange: @MainActor (CollectionItem) -> Void = { _ in }
     var onDelete: @MainActor (UUID) -> Void = { _ in }
 
+    /// Optional so previews don't need one.
+    @Environment(AuthStore.self) private var auth: AuthStore?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -191,6 +193,9 @@ struct ItemDetailView: View {
             titleBlock(item)
             quickControls(item)
 
+            if auth?.user?.isAdmin == true, DownloadsModel.isDownloadable(item) {
+                DownloadCard(item: item)
+            }
             if item.mediaType == .show, item.currentSeason != nil || item.totalSeasons != nil {
                 seasonsCard(item)
             }

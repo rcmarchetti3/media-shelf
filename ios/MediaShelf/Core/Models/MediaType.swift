@@ -58,6 +58,36 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Which /api/v1/search/{type}/{id} knows this type's titles.
+    var detailsEndpoint: String {
+        switch self {
+        case .audiobook: "book"
+        case .documentary: "movie"
+        default: rawValue
+        }
+    }
+
+    /// What streaming services carry, so these sections get a Coming soon shelf.
+    var hasUpcoming: Bool { isDownloadable }
+
+    /// What Seerr can fetch.
+    var isDownloadable: Bool {
+        switch self {
+        case .movie, .show, .documentary: true
+        case .vinyl, .book, .audiobook, .game: false
+        }
+    }
+
+    /// "Already …" for a suggestion you know.
+    var alreadyKnownLabel: String {
+        switch self {
+        case .book, .audiobook: "Already read it"
+        case .game: "Already played it"
+        case .vinyl: "Already heard it"
+        case .movie, .show, .documentary: "Already seen it"
+        }
+    }
+
     var statuses: [ItemStatus] {
         switch self {
         case .vinyl: [.owned, .wishlist, .lettingGo]
@@ -74,6 +104,15 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .book, .audiobook: .wishlist
         case .movie, .documentary, .show: .wantToWatch
         case .game: .wantToPlay
+        }
+    }
+
+    /// The "don't have it yet" status, for adding a suggestion to Up Next.
+    var wantStatus: ItemStatus {
+        switch self {
+        case .movie, .show, .documentary: .wantToWatch
+        case .game: .wantToPlay
+        case .vinyl, .book, .audiobook: .wishlist
         }
     }
 

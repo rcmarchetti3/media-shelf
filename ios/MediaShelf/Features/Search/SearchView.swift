@@ -135,24 +135,11 @@ struct SearchResultCover: View {
     var body: some View {
         MediaCover(mediaType: result.resolvedMediaType, imageURL: result.imageURL,
                    title: result.title, glow: isAdded ? Theme.glowOwned : nil) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(result.title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.oklch(0.93, 0.02, 80))
+            CoverCaption(title: result.title) {
                 if let line = [result.subtitle, result.year].compactMap({ $0 }).first {
                     Text(line)
-                        .font(.system(size: 9))
-                        .foregroundStyle(Color.oklch(0.72, 0.06, 65))
                 }
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.bottom, 6)
-            .padding(.top, 26)
-            .background(LinearGradient(
-                colors: [.clear, .oklch(0.10, 0.02, 50, alpha: 0.93)],
-                startPoint: .top, endPoint: .bottom))
         }
         .overlay(alignment: .topTrailing) {
             if isAdded {
@@ -222,32 +209,9 @@ struct SearchResultPreview: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                MediaCover(mediaType: result.resolvedMediaType, imageURL: result.imageURL,
-                           title: result.title, cornerRadius: 4)
-                    .frame(maxWidth: 240)
-                    .padding(.horizontal, 32)
-                    .padding(.top, 24)
-                    .padding(.bottom, ShelfPlank.totalHeight - 3)
-                    .frame(maxWidth: .infinity)
-                    .background(alignment: .bottom) { ShelfPlank() }
-
-                VStack(spacing: 8) {
-                    Text(result.title)
-                        .font(Theme.heading(.title2))
-                        .foregroundStyle(Theme.foreground)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("preview.title")
-                    if let subtitle = result.subtitle, subtitle != result.year {
-                        Text(subtitle).foregroundStyle(Theme.mutedForeground)
-                    }
-                    HStack(spacing: 8) {
-                        Chip(text: result.resolvedMediaType.singular, systemImage: result.resolvedMediaType.symbol)
-                        if let year = result.year, !year.isEmpty {
-                            Chip(text: year)
-                        }
-                    }
-                }
-                .padding(.horizontal)
+                PreviewHeader(mediaType: result.resolvedMediaType, imageURL: result.imageURL, title: result.title,
+                              subtitle: result.subtitle == result.year ? nil : result.subtitle,
+                              chips: [result.year].compactMap { $0 })
 
                 Button {
                     isAdding = true
@@ -263,16 +227,8 @@ struct SearchResultPreview: View {
                 .accessibilityIdentifier("preview.add")
 
                 if let about, !about.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("About")
-                            .font(Theme.heading(.headline, weight: .semibold))
-                            .foregroundStyle(Theme.foreground)
-                        Text(about)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                    .shelfCard()
-                    .padding(.horizontal)
+                    TextCard(title: "About", text: about)
+                        .padding(.horizontal)
                 }
             }
             .padding(.bottom, 24)

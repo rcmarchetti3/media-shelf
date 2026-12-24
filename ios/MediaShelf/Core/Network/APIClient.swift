@@ -80,7 +80,9 @@ actor APIClient {
 
     struct CollectionQuery: Sendable {
         var mediaType: MediaType? = nil
-        var status: ItemStatus? = nil
+        /// Any of these. Empty means every status.
+        var statuses: [ItemStatus] = []
+        var excludedStatuses: [ItemStatus] = []
         var isFavorite: Bool? = nil
         var tags: [String] = []
         var q: String? = nil
@@ -97,7 +99,8 @@ actor APIClient {
                 .init(name: "page_size", value: String(pageSize)),
             ]
             if let mediaType { out.append(.init(name: "media_type", value: mediaType.rawValue)) }
-            if let status { out.append(.init(name: "status", value: status.rawValue)) }
+            for status in statuses { out.append(.init(name: "status", value: status.rawValue)) }
+            for status in excludedStatuses { out.append(.init(name: "exclude_status", value: status.rawValue)) }
             if let isFavorite { out.append(.init(name: "is_favorite", value: isFavorite ? "true" : "false")) }
             if let q, !q.isEmpty { out.append(.init(name: "q", value: q)) }
             for tag in tags { out.append(.init(name: "tags", value: tag)) }
@@ -144,6 +147,100 @@ actor APIClient {
         try await send(
             .get, "/search/\(type.searchEndpoint)",
             query: [.init(name: "q", value: query), .init(name: "page", value: String(page))])
+    }
+
+    /// GET /search/{type}/{external_id}. Full details for one catalog title.
+    func catalogDetails(_ type: MediaType, externalID: String) async throws -> CatalogDetails {
+        try await send(.get, "/search/\(type.detailsEndpoint)/\(externalID)")
+    }
+
+    // MARK: - For You (recommendations/router.py, watch/router.py)
+
+    /// GET /recommendations/
+    func recommendations() async throws -> RecommendationsResponse {
+        try await send(.get, "/recommendations/")
+    }
+
+    /// POST /recommendations/refresh. Rebuilds in the background; poll `recommendations`.
+    func refreshRecommendations() async throws {
+        try await sendVoid(.post, "/recommendations/refresh")
+    }
+
+    /// POST /recommendations/feedback. The title is never suggested again.
+    func sendFeedback(_ feedback: FeedbackCreate) async throws {
+        try await sendVoid(.post, "/recommendations/feedback", body: feedback)
+    }
+
+    /// DELETE /recommendations/feedback?media_type=&external_id=
+    func removeFeedback(_ type: MediaType, externalID: String) async throws {
+        try await sendVoid(
+            .delete, "/recommendations/feedback",
+            query: [.init(name: "media_type", value: type.rawValue), .init(name: "external_id", value: externalID)])
+    }
+
+    /// GET /watch/picks. Nil when nothing has been asked yet.
+    func watchPicks() async throws -> SavedWatchPicks? {
+        try await send(.get, "/watch/picks")
+    }
+
+    /// POST /watch/ask. Picking runs on the server; poll `watchAsk`.
+    func askWatch(_ ask: WatchAsk) async throws -> AskStarted {
+        try await send(.post, "/watch/ask", body: ask)
+    }
+
+    /// GET /watch/ask/{job_id}
+    func watchAsk(_ jobID: String) async throws -> WatchJob {
+        try await send(.get, "/watch/ask/\(jobID)")
+    }
+
+    // MARK: - Coming soon (upcoming/router.py)
+
+    /// GET /upcoming/?media_type=
+    func upcoming(_ type: MediaType) async throws -> UpcomingResponse {
+        try await send(.get, "/upcoming/", query: [.init(name: "media_type", value: type.rawValue)])
+    }
+
+    /// PUT /upcoming/services
+    func chooseServices(_ keys: [String]) async throws {
+        try await sendVoid(.put, "/upcoming/services", body: ServicesUpdate(services: keys))
+    }
+
+    // MARK: - Downloads (downloads/router.py). Admin only.
+
+    /// The most items the server takes in one status call.
+    static let downloadStatusLimit = 100
+
+    /// POST /downloads/status
+    func downloadStatus(_ itemIDs: [UUID]) async throws -> DownloadStatusResponse {
+        try await send(.post, "/downloads/status", body: DownloadStatusRequest(itemIds: itemIDs))
+    }
+
+    /// POST /downloads/{item_id}
+    func requestDownload(_ itemID: UUID) async throws -> DownloadState {
+        let reply: DownloadRequested = try await send(.post, "/downloads/\(itemID.uuidString.lowercased())")
+        return reply.state
+    }
+
+    /// POST /downloads/{item_id}/fix. Looks only; nothing changes until `applyFix`.
+    func startFix(_ itemID: UUID) async throws -> FixStarted {
+        try await send(.post, "/downloads/\(itemID.uuidString.lowercased())/fix")
+    }
+
+    /// GET /downloads/fix/{job_id}
+    func fix(_ jobID: String) async throws -> FixJob {
+        try await send(.get, "/downloads/fix/\(jobID)")
+    }
+
+    /// POST /downloads/fix/{job_id}/apply
+    func applyFix(_ jobID: String) async throws -> FixJob {
+        try await send(.post, "/downloads/fix/\(jobID)/apply")
+    }
+
+    // MARK: - Year in review (year/router.py)
+
+    /// GET /year/{year}
+    func year(_ year: Int) async throws -> YearData {
+        try await send(.get, "/year/\(year)")
     }
 
     // MARK: - Turntable (turntable/router.py, plays/router.py, tuneshine/router.py)
@@ -219,7 +316,7 @@ actor APIClient {
 
     // MARK: - Plumbing
 
-    enum Method: String { case get = "GET", post = "POST", patch = "PATCH", delete = "DELETE" }
+    enum Method: String { case get = "GET", post = "POST", put = "PUT", patch = "PATCH", delete = "DELETE" }
 
     private func send<T: Decodable>(
         _ method: Method, _ path: String,
@@ -334,6 +431,12 @@ actor APIClient {
     /// zone, and sometimes with a zone. Accept both, and whole seconds.
     nonisolated private static func decodeDate(_ decoder: Decoder) throws -> Date {
         let raw = try decoder.singleValueContainer().decode(String.self)
+        if let date = parseDate(raw) { return date }
+        throw DecodingError.dataCorruptedError(
+            in: try decoder.singleValueContainer(), debugDescription: "Unrecognized date: \(raw)")
+    }
+
+    nonisolated static func parseDate(_ raw: String) -> Date? {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = iso.date(from: raw) { return d }
@@ -343,11 +446,10 @@ actor APIClient {
         let naive = DateFormatter()
         naive.locale = Locale(identifier: "en_US_POSIX")
         naive.timeZone = TimeZone(identifier: "UTC")
-        for format in ["yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss"] {
+        for format in ["yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXXXX", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss"] {
             naive.dateFormat = format
             if let d = naive.date(from: raw) { return d }
         }
-        throw DecodingError.dataCorruptedError(
-            in: try decoder.singleValueContainer(), debugDescription: "Unrecognized date: \(raw)")
+        return nil
     }
 }

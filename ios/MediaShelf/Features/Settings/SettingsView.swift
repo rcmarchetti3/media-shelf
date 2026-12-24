@@ -1,5 +1,5 @@
 // SettingsView.swift
-// The Settings tab. Replaces frontend/src/pages/SettingsPage.tsx.
+// Settings, a sheet opened from Home. Replaces frontend/src/pages/SettingsPage.tsx.
 // Plain Form on the shelf background. Theme toggle is dropped on purpose:
 // iOS follows the system setting. Household admin lists users; editing roles
 // is on the not-done list.
@@ -8,6 +8,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(\.dismiss) private var dismiss
 
     @State private var displayName = ""
     @State private var email = ""
@@ -81,6 +82,11 @@ struct SettingsView: View {
             }
             .shelfBackground()
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done", systemImage: "xmark") { dismiss() }
+                }
+            }
             .task { await load() }
         }
     }

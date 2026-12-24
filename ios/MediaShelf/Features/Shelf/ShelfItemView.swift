@@ -11,6 +11,8 @@ import SwiftUI
 
 struct ShelfItemView: View {
     let item: CollectionItem
+    /// Where an Up Next title's download stands, when that's known.
+    var download: DownloadsModel.Entry? = nil
 
     var body: some View {
         MediaCover(mediaType: item.mediaType, imageURL: item.imageURL,
@@ -27,42 +29,28 @@ struct ShelfItemView: View {
                     .accessibilityLabel("Favorite")
             }
         }
+        .overlay(alignment: .topLeading) {
+            if let download { DownloadBadge(download: download) }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
     private var caption: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(item.title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.oklch(0.93, 0.02, 80))
-                .shadow(color: .oklch(0.08, 0.01, 50, alpha: 0.8), radius: 2, y: 1)
-            HStack(spacing: 3) {
-                if let status = item.itemStatus {
-                    Image(systemName: status.symbol)
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(status.tint)
-                        .accessibilityLabel(status.label)
-                }
-                Text(item.mediaType.singular)
-                    .foregroundStyle(Color.oklch(0.72, 0.06, 65))
-                if let rating = item.rating, rating > 0 {
-                    Text(String(repeating: "★", count: rating))
-                        .foregroundStyle(Theme.brass)
-                        .accessibilityLabel("\(rating) of 5 stars")
-                }
+        CoverCaption(title: item.title) {
+            if let status = item.itemStatus {
+                Image(systemName: status.symbol)
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(status.tint)
+                    .accessibilityLabel(status.label)
             }
-            .font(.system(size: 9))
+            Text(item.mediaType.singular)
+            if let rating = item.rating, rating > 0 {
+                Text(String(repeating: "★", count: rating))
+                    .foregroundStyle(Theme.brass)
+                    .accessibilityLabel("\(rating) of 5 stars")
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 6)
-        .padding(.bottom, 6)
-        .padding(.top, 26)
-        .background(LinearGradient(
-            colors: [.clear, .oklch(0.10, 0.02, 50, alpha: 0.93)],
-            startPoint: .top, endPoint: .bottom))
     }
 }
 

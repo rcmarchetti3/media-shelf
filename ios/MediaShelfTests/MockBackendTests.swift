@@ -101,7 +101,7 @@ struct APIClientAgainstMock {
         let api = freshClient()
         Keychain.set("stale", for: .accessToken)
         let stats = try await api.collectionStats()
-        #expect(stats.total == MockFixtures.items.count)
+        #expect(stats.total == MockFixtures.owned.count, "Want-list items don't count")
         #expect(Keychain.get(.accessToken) == MockServer.accessToken, "Refresh should have replaced the token")
         let log = MockStore.shared.requestLog
         #expect(log.contains("POST /auth/refresh"))
@@ -329,6 +329,31 @@ struct ShelfModelAgainstMock {
         #expect(model.availableStatuses == MediaType.vinyl.statuses)
     }
 
+    @Test("Collection leaves out what you only want; Up Next is only that")
+    func sections() async {
+        let model = ShelfModel(api: freshClient())
+        await model.loadIfEmpty()
+        #expect(model.total == MockFixtures.owned.count)
+
+        model.section = .upNext
+        #expect(await eventually { model.total == MockFixtures.items.count - MockFixtures.owned.count })
+        #expect(model.items.allSatisfy { $0.itemStatus.map(ItemStatus.wants.contains) == true })
+        #expect(model.availableStatuses == [.wishlist, .wantToWatch, .wantToPlay])
+    }
+
+    @Test("Coming soon shows while browsing movies and shows, not while filtering")
+    func upcomingType() {
+        let model = ShelfModel(api: freshClient())
+        #expect(model.upcomingType == nil)
+        model.mediaType = .show
+        #expect(model.upcomingType == .show)
+        model.searchText = "and"
+        #expect(model.upcomingType == nil)
+        model.searchText = ""
+        model.mediaType = .vinyl
+        #expect(model.upcomingType == nil)
+    }
+
     @Test("Search text is debounced and filters by title")
     func searchDebounce() async {
         let api = freshClient()
@@ -355,7 +380,7 @@ struct ShelfModelAgainstMock {
 
         model.remove(id: original.id)
         #expect(!model.items.contains { $0.id == original.id })
-        #expect(model.total == MockFixtures.items.count - 1)
+        #expect(model.total == MockFixtures.owned.count - 1)
     }
 }
 
@@ -575,6 +600,227 @@ struct RecommendationModelAgainstMock {
         #expect(model.addError == nil)
         let added = MockStore.shared.items.first { $0.title == pick.result.title }
         #expect(added?.status == "owned")
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct ForYouAgainstMock {
+
+    @Test("Asking polls until the picks are done, then they're there next time")
+    func ask() async {
+        let api = freshClient()
+        let model = WatchModel(api: api, pollInterval: .milliseconds(10))
+        model.kind = .movie
+        await model.ask("  Something light ")
+        #expect(model.result?.prompt == "Something light")
+        #expect(model.result?.picks.map(\.title) == ["Severance", "Green Room"])
+        #expect(!model.isPicking)
+
+        let later = WatchModel(api: api)
+        await later.load()
+        #expect(later.result?.picks.count == 2)
+        #expect(later.kind == .movie)
+    }
+
+    @Test("A new pick goes on Up Next and keeps its place")
+    func addToUpNext() async throws {
+        let model = WatchModel(api: freshClient(), pollInterval: .milliseconds(10))
+        await model.ask("")
+        let pick = try #require(model.result?.picks.last)
+        await model.addToUpNext(pick)
+        let added = try #require(MockStore.shared.items.first { $0.title == "Green Room" })
+        #expect(added.status == "want_to_watch")
+        #expect(model.result?.picks.last?.itemId == added.id)
+        #expect(model.result?.picks.last?.id == pick.id)
+    }
+
+    @Test("Not interested drops a pick, and Undo puts it back where it was")
+    func notInterested() async throws {
+        let model = WatchModel(api: freshClient(), pollInterval: .milliseconds(10))
+        await model.ask("")
+        let pick = try #require(model.result?.picks.first)
+        await model.notInterested(pick)
+        #expect(model.result?.picks.map(\.title) == ["Green Room"])
+        #expect(MockStore.shared.discovery { $0.dismissed } == [pick.id])
+
+        await model.notices.undoCurrent()
+        #expect(model.result?.picks.first?.id == pick.id)
+        #expect(MockStore.shared.discovery { $0.dismissed }.isEmpty)
+    }
+
+    @Test("Server picks load, refresh in the background, and settle")
+    func refreshPicks() async {
+        let model = ServerPicksModel(api: freshClient(), pollInterval: .milliseconds(10))
+        await model.load()
+        #expect(model.response?.recommendations.count == 2)
+        await model.refresh()
+        #expect(model.isRefreshing)
+        await model.followRefresh()
+        #expect(!model.isRefreshing)
+    }
+
+    @Test("Adding a server pick takes it off the shelf; already seen does too, with Undo")
+    func addAndDismiss() async throws {
+        let model = ServerPicksModel(api: freshClient())
+        await model.load()
+        let vinyl = try #require(model.response?.recommendations.first { $0.mediaType == .vinyl })
+        await model.add(vinyl)
+        #expect(MockStore.shared.items.first { $0.title == vinyl.title }?.status == "wishlist")
+        #expect(model.response?.recommendations.map(\.title) == ["The Expanse"])
+
+        let show = try #require(model.response?.recommendations.first)
+        await model.dismiss(show, as: .seen)
+        #expect(model.response?.recommendations.isEmpty == true)
+        await model.notices.undoCurrent()
+        #expect(model.response?.recommendations.map(\.title) == ["The Expanse"])
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct ComingSoonAgainstMock {
+
+    private func loaded(_ type: MediaType = .show) async -> ComingSoonModel {
+        let model = ComingSoonModel(api: freshClient())
+        await model.show(type)
+        return model
+    }
+
+    @Test("Best match first, or date order")
+    func order() async {
+        let model = await loaded()
+        #expect(model.items.map(\.title) == ["Star Crossed", "Out Already", "Next Week's Show"])
+        model.order = .date
+        #expect(model.items.map(\.title) == ["Out Already", "Next Week's Show", "Star Crossed"])
+    }
+
+    @Test("Add and download puts it on Up Next and asks Seerr")
+    func addAndDownload() async throws {
+        let model = await loaded()
+        let item = try #require(model.items.first)
+        #expect(await model.add(item, download: true))
+        let added = try #require(MockStore.shared.items.first { $0.title == item.title })
+        #expect(added.status == "want_to_watch")
+        #expect(MockStore.shared.discovery { $0.downloads[added.id] } == .requested)
+        #expect(model.items.first?.itemId == added.id)
+        #expect(model.notices.current?.text == "Added Star Crossed to Up Next and requested it")
+    }
+
+    @Test("Not interested hides it, and Undo brings it back")
+    func notInterested() async throws {
+        let model = await loaded()
+        let item = try #require(model.items.first)
+        await model.notInterested(item)
+        #expect(!model.items.contains { $0.id == item.id })
+        await model.notices.undoCurrent()
+        #expect(model.items.contains { $0.id == item.id })
+    }
+
+    @Test("Dropping every service empties the shelf")
+    func services() async {
+        let model = await loaded()
+        #expect(model.selectedServices.map(\.name) == ["Netflix"])
+        #expect(await model.choose([]))
+        #expect(model.selectedServices.isEmpty)
+        #expect(model.items.isEmpty)
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct DownloadsAgainstMock {
+
+    private func fixture(_ title: String) throws -> CollectionItem {
+        try #require(MockFixtures.items.first { $0.title == title })
+    }
+
+    @Test("States and progress come back per item, and only for Up Next titles")
+    func states() async throws {
+        let model = DownloadsModel(api: freshClient())
+        let (documentary, show, watched) = (try fixture("Documentary Now!"), try fixture("Severance"), try fixture("Superbad"))
+        await model.refresh([documentary.id, show.id, watched.id])
+        #expect(model.entries[documentary.id]?.state == .downloading)
+        #expect(model.entries[documentary.id]?.progress?.percent == 42)
+        #expect(model.entries[show.id]?.state == DownloadState.none)
+        #expect(model.entries[watched.id] == nil)
+        #expect(model.fixEnabled)
+
+        await model.request(show.id)
+        #expect(model.entries[show.id]?.state == .requested)
+    }
+
+    @Test("More than the server takes at once goes in batches")
+    func batches() async {
+        let model = DownloadsModel(api: freshClient())
+        await model.refresh((0..<150).map { _ in UUID() })
+        #expect(MockStore.shared.requestLog.filter { $0 == "POST /downloads/status" }.count == 2)
+    }
+
+    @Test("A request that fails says why")
+    func requestFails() async throws {
+        let model = DownloadsModel(api: freshClient())
+        let watched = try fixture("Superbad")
+        await model.request(watched.id)
+        #expect(model.errors[watched.id] == "Only Up Next movies and shows can be downloaded.")
+        #expect(model.requesting.isEmpty)
+    }
+
+    @Test("A fix only suggests until Apply, then reports what it did")
+    func fix() async throws {
+        let api = freshClient()
+        let show = try fixture("Severance")
+        MockStore.shared.discovery { $0.downloads[show.id] = .stuck }
+        let model = FixModel(itemID: show.id, api: api, pollInterval: .milliseconds(10))
+        await model.start()
+        #expect(model.canApply)
+        #expect(!MockStore.shared.requestLog.contains { $0.hasSuffix("/apply") })
+
+        await model.apply()
+        #expect(model.job?.status == .applied)
+        #expect(model.job?.results.map(\.ok) == [true])
+        #expect(model.didRun)
+    }
+
+    @Test("Fixing something that isn't stuck says so")
+    func fixNotStuck() async throws {
+        let model = FixModel(itemID: try fixture("Severance").id, api: freshClient(), pollInterval: .milliseconds(10))
+        await model.start()
+        #expect(model.error == "This download isn't stuck anymore.")
+        #expect(!model.isBusy)
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct YearReviewAgainstMock {
+
+    @Test("Dates move things in and out of the year")
+    func addAndRemove() async throws {
+        let model = YearReviewModel(api: freshClient())
+        await model.load()
+        #expect(model.dated.flatMap(\.items).map(\.title) == ["Superbad"])
+        #expect(model.totalsLine == "1 Movies")
+
+        let game = try #require(model.fromImport.flatMap(\.items).first { $0.title == "Hades" })
+        #expect(!model.isDated(game))
+        await model.setMonth(1, for: game)
+        #expect(model.isDated(game))
+        let dated = try #require(model.dated.flatMap(\.items).first { $0.id == game.id })
+        #expect(dated.finishedAt.map(YearReviewModel.month(of:)) == 1)
+
+        await model.remove(dated)
+        #expect(!model.isDated(game))
+    }
+
+    @Test("Stops at this year")
+    func noFuture() async {
+        let model = YearReviewModel(api: freshClient())
+        await model.show(model.thisYear + 1)
+        #expect(model.year == model.thisYear)
+        await model.show(model.thisYear - 1)
+        #expect(model.year == model.thisYear - 1)
+        #expect(model.totalsLine == "Nothing in this year yet.")
     }
 }
 

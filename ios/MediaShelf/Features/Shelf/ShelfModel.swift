@@ -1,5 +1,6 @@
 // ShelfModel.swift
-// State for the Shelf tab: the filter set and the paged item list.
+// State for the Shelf tab: the section (Collection or Up Next), the filter
+// set, and the paged item list.
 // Replaces the useSearchParams + apiFetch block in CollectionPage.tsx.
 // Any filter change resets to page 1; scrolling near the end loads the next.
 
@@ -24,7 +25,21 @@ final class ShelfModel {
         }
     }
 
+    /// What you have, and what you want. A title moves from one to the other
+    /// when its status changes.
+    enum Section: CaseIterable {
+        case collection, upNext
+
+        var label: String {
+            switch self {
+            case .collection: "Collection"
+            case .upNext: "Up Next"
+            }
+        }
+    }
+
     // Filters. Setting any of these reloads from page 1.
+    var section: Section = .collection { didSet { if section != oldValue { status = nil; reload() } } }
     var mediaType: MediaType? { didSet { if mediaType != oldValue { status = nil; reload() } } }
     var status: ItemStatus? { didSet { if status != oldValue { reload() } } }
     var favoritesOnly = false { didSet { if favoritesOnly != oldValue { reload() } } }
@@ -45,8 +60,23 @@ final class ShelfModel {
     init(api: APIClient = .shared) { self.api = api }
 
     var availableStatuses: [ItemStatus] {
-        mediaType?.statuses ?? [.owned, .wishlist, .reading, .inProgress, .completed, .dropped, .watched, .wantToWatch, .watching,
-                                 .playing, .wantToPlay, .beat, .lettingGo]
+        let all = mediaType?.statuses ?? [.owned, .wishlist, .reading, .inProgress, .completed, .dropped, .watched,
+                                          .wantToWatch, .watching, .playing, .wantToPlay, .beat, .lettingGo]
+        return section == .upNext ? all.filter(ItemStatus.wants.contains) : all
+    }
+
+    /// Movies, shows, and documentaries get a Coming soon shelf, but only
+    /// while browsing a section, not while searching or filtering it.
+    var upcomingType: MediaType? {
+        guard let mediaType, mediaType.hasUpcoming, status == nil, !favoritesOnly, searchText.isEmpty else { return nil }
+        return mediaType
+    }
+
+    /// A picked status wins, so Collection can still show want items on
+    /// purpose. Otherwise each section keeps to its own.
+    private var statusScope: (only: [ItemStatus], except: [ItemStatus]) {
+        if let status { return ([status], []) }
+        return section == .upNext ? (ItemStatus.wants, []) : ([], ItemStatus.wants)
     }
 
     func loadIfEmpty() async {
@@ -96,9 +126,11 @@ final class ShelfModel {
         defer { isLoading = false }
         error = nil
         do {
+            let scope = statusScope
             let result = try await api.listCollection(.init(
                 mediaType: mediaType,
-                status: status,
+                statuses: scope.only,
+                excludedStatuses: scope.except,
                 isFavorite: favoritesOnly ? true : nil,
                 q: searchText.isEmpty ? nil : searchText,
                 sortBy: sortField.rawValue,
@@ -109,8 +141,8 @@ final class ShelfModel {
             total = result.total
             hasMore = result.hasMore
             page += 1
-        } catch is CancellationError {
         } catch {
+            guard !error.isCancellation else { return }
             self.error = error.localizedDescription
         }
     }

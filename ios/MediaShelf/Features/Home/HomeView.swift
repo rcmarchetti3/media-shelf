@@ -2,8 +2,8 @@
 // The Home tab. Replaces frontend/src/pages/DashboardPage.tsx.
 //
 // Top to bottom: greeting, a spotlight on the latest addition, brass stat
-// plaques (each opens the Shelf tab filtered to that type), the recently
-// added shelf, and "You might like" (see Features/Recommendations).
+// plaques (each opens the Shelf tab filtered to that type), links to Up Next
+// and Year in review, the recently added shelf, and "You might like" (see Features/Recommendations).
 //
 // Compact (outer display): plaques in 2 columns. Regular (inner display):
 // plaques in rows of 4, bigger covers.
@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var model = HomeModel()
     @State private var recommendations = RecommendationModel()
     @State private var suggestionSheet: Suggestion?
+    @State private var showSettings = false
     @Namespace private var coverZoom
 
     private var statColumns: [GridItem] {
@@ -39,6 +40,7 @@ struct HomeView: View {
                     if let stats = model.stats {
                         statsGrid(stats)
                     }
+                    links
                     recentShelf
                     suggestionShelf
                 }
@@ -59,6 +61,17 @@ struct HomeView: View {
                     ProgressView()
                 } else if let error = model.error, model.stats == nil {
                     ContentUnavailableView("Couldn't load", systemImage: "wifi.slash", description: Text(error))
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Settings", systemImage: "gear") { showSettings = true }
+                }
+            }
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .navigationDestination(for: Destination.self) { destination in
+                switch destination {
+                case .yearReview: YearReviewView()
                 }
             }
             .navigationDestination(for: CollectionItem.self) { item in
@@ -98,6 +111,36 @@ struct HomeView: View {
             Text("Here's an overview of your collection.")
                 .foregroundStyle(Theme.mutedForeground)
         }
+    }
+
+    private enum Destination: Hashable { case yearReview }
+
+    /// Side by side: Up Next lives on the Shelf tab, Year in review is pushed.
+    private var links: some View {
+        HStack(spacing: 12) {
+            Button { router.showUpNext() } label: {
+                linkLabel("Up Next", systemImage: "heart")
+            }
+            .buttonStyle(PlaqueButtonStyle())
+            .accessibilityIdentifier("home.upNext")
+            NavigationLink(value: Destination.yearReview) {
+                linkLabel("Year in review", systemImage: "calendar")
+            }
+            .buttonStyle(PlaqueButtonStyle())
+            .accessibilityIdentifier("home.yearReview")
+        }
+    }
+
+    private func linkLabel(_ title: String, systemImage: String) -> some View {
+        Label {
+            Text(title).foregroundStyle(Theme.foreground)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(Theme.brass)
+        }
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .shelfCard()
     }
 
     private func statsGrid(_ stats: CollectionStats) -> some View {
@@ -314,59 +357,21 @@ struct RecentShelf: View {
 }
 
 /// Suggested covers on a shelf with a one-line reason under each, as the
-/// brief describes. Covers are bottom-aligned to a fixed height so the
-/// plank can sit at one known y across mixed aspect ratios.
+/// brief describes.
 struct SuggestionShelf: View {
     let suggestions: [Suggestion]
     let addedIDs: Set<String>
     let coverWidth: CGFloat
     var onTap: (Suggestion) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isShown = false
-
-    private var coverHeight: CGFloat { coverWidth / (92 / 136) }
-    private let topInset: CGFloat = 12
-
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
-                ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button { onTap(suggestion) } label: {
-                            SearchResultCover(result: suggestion.result,
-                                              isAdded: addedIDs.contains(suggestion.id))
-                                .frame(width: coverWidth)
-                        }
-                        .buttonStyle(CoverButtonStyle())
-                        .accessibilityIdentifier("home.suggestion.\(suggestion.result.title)")
-                        .frame(height: coverHeight, alignment: .bottom)
-                        .padding(.bottom, ShelfPlank.totalHeight - 3)
-
-                        Text(suggestion.reason)
-                            .font(.caption2)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .lineLimit(3, reservesSpace: true)
-                            .frame(width: coverWidth, alignment: .leading)
-                    }
-                    .opacity(isShown ? 1 : 0)
-                    .offset(y: isShown || reduceMotion ? 0 : -36)
-                    .animation(.spring(duration: 0.55, bounce: 0.35).delay(0.15 + Double(min(index, 6)) * 0.07),
-                               value: isShown)
-                }
+        CaptionedShelf(items: suggestions, coverWidth: coverWidth, caption: \.reason) { suggestion in
+            Button { onTap(suggestion) } label: {
+                SearchResultCover(result: suggestion.result, isAdded: addedIDs.contains(suggestion.id))
             }
-            .padding(.horizontal, 12)
-            .padding(.top, topInset)
+            .buttonStyle(CoverButtonStyle())
+            .accessibilityIdentifier("home.suggestion.\(suggestion.result.title)")
         }
-        .scrollClipDisabled()
-        .background(alignment: .top) {
-            ShelfPlank()
-                .offset(y: topInset + coverHeight - 3)
-                .scaleEffect(x: isShown || reduceMotion ? 1 : 0.02, anchor: .leading)
-                .opacity(isShown ? 1 : 0)
-                .animation(.spring(duration: 0.5, bounce: 0.12), value: isShown)
-        }
-        .onAppear { isShown = true }
     }
 }
 

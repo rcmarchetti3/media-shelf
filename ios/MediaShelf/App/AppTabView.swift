@@ -1,6 +1,7 @@
 // AppTabView.swift
-// The four tabs from the brief, plus Turntable. Replaces the Sidebar + AppLayout in
-// frontend/src/components/layout/.
+// Home, Shelf, For You, Turntable, and Search. Replaces the Sidebar +
+// AppLayout in frontend/src/components/layout/. Five is the most a tab bar
+// shows before folding the rest into "More", so Settings opens from Home.
 //
 // iPhone Duo moves this tab bar to the side on the outer display. That's the
 // system's job; nothing here knows about the hinge. Tab selection is owned
@@ -15,6 +16,7 @@ import SwiftUI
 
 struct AppTabView: View {
     @Environment(AppRouter.self) private var router
+    @State private var downloads = DownloadsModel()
 
     var body: some View {
         @Bindable var router = router
@@ -25,15 +27,16 @@ struct AppTabView: View {
             Tab("Shelf", systemImage: "books.vertical", value: .shelf) {
                 ShelfView()
             }
+            Tab("For You", systemImage: "sparkles", value: .forYou) {
+                ForYouView()
+            }
             Tab("Turntable", systemImage: "opticaldisc", value: .turntable) {
                 TurntableView()
             }
             Tab("Search", systemImage: "magnifyingglass", value: .search) {
                 SearchView()
             }
-            Tab("Settings", systemImage: "gear", value: .settings) {
-                SettingsView()
-            }
         }
+        .environment(downloads)
     }
 }

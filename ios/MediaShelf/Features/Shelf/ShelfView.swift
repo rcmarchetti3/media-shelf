@@ -5,6 +5,10 @@
 //   compact (outer display): NavigationStack, tap a cover to push the detail
 //   regular (inner display): NavigationSplitView, grid left, detail right
 //
+// A switch at the top flips between Collection and Up Next, which are two
+// pages on the web. Movies, TV Shows, and Documentaries open with a Coming
+// soon shelf.
+//
 // Filters live in the toolbar as menus, and the media type also gets a row
 // of brass chips at the top of the shelf so switching sections is one tap.
 // Every toolbar item has an icon and a title so iOS can draw them on the
@@ -15,7 +19,10 @@ import SwiftUI
 struct ShelfView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppRouter.self) private var router
+    @Environment(AuthStore.self) private var auth
     @State private var model = ShelfModel()
+    @State private var comingSoon = ComingSoonModel()
+    @Environment(DownloadsModel.self) private var downloads
     @State private var selectedID: UUID?
     @State private var path: [UUID] = []
     @State private var handledRequestID: UUID?
@@ -36,6 +43,20 @@ struct ShelfView: View {
             }
         }
         .onChange(of: router.shelfRequest?.id) { _ = applyPendingRequest() }
+        .task(id: model.upcomingType) {
+            if let type = model.upcomingType { await comingSoon.show(type) }
+        }
+        .task(id: downloadIDs) { await downloads.watch(downloadIDs) }
+    }
+
+    /// The titles whose download state goes on their cover. Only admins may ask.
+    private var downloadIDs: [UUID] {
+        guard model.section == .upNext, auth.user?.isAdmin == true else { return [] }
+        return model.items.filter(DownloadsModel.isDownloadable).map(\.id)
+    }
+
+    private func open(_ id: UUID) {
+        if sizeClass == .regular { selectedID = id } else { path.append(id) }
     }
 
     /// A plaque on Home asked for this tab with a filter. Apply it once, and
@@ -55,12 +76,11 @@ struct ShelfView: View {
         selectedID = nil
         model.favoritesOnly = false
         model.searchText = ""
-        if model.mediaType == request.mediaType {
-            // Same filter as before; the didSet won't fire, so reload by hand.
-            model.reload()
-        } else {
-            model.mediaType = request.mediaType
-        }
+        // Each of these reloads when it changes. When neither does, reload by hand.
+        let isSame = model.section == request.section && model.mediaType == request.mediaType
+        model.section = request.section
+        model.mediaType = request.mediaType
+        if isSame { model.reload() }
         return true
     }
 
@@ -108,7 +128,7 @@ struct ShelfView: View {
     // MARK: Shared pieces
 
     private var title: String {
-        model.mediaType?.label ?? "Shelf"
+        model.mediaType?.label ?? (model.section == .upNext ? "Up Next" : "Shelf")
     }
 
     /// "127 records · Owned", in the heading face.
@@ -128,7 +148,18 @@ struct ShelfView: View {
     private func grid(zoom: Namespace.ID?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Picker("Section", selection: $model.section) {
+                    ForEach(ShelfModel.Section.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .accessibilityIdentifier("shelf.section")
                 typeChips
+                if model.upcomingType != nil {
+                    ComingSoonShelf(model: comingSoon,
+                                    onAdded: { if model.section == .upNext { model.reload() } },
+                                    onOpen: open)
+                }
                 if let countLine {
                     Text(countLine)
                         .font(Theme.heading(.title3, weight: .semibold))
@@ -144,27 +175,43 @@ struct ShelfView: View {
 
             ShelfGrid(
                 items: model.items,
-                onSelect: { item in
-                    if sizeClass == .regular { selectedID = item.id } else { path.append(item.id) }
-                },
+                onSelect: { open($0.id) },
                 onReachEnd: model.loadMoreIfNeeded(current:),
-                zoomNamespace: zoom)
+                zoomNamespace: zoom,
+                downloads: model.section == .upNext ? downloads.entries : [:])
 
             if model.isLoading {
                 ProgressView().padding()
             }
+            // Below a Coming soon shelf there's no middle of the screen to
+            // center on, so the empty message scrolls with everything else.
+            if model.upcomingType != nil { emptyState.padding(.top, 24) }
         }
         .shelfBackground()
         .searchable(text: $model.searchText, prompt: "Search your shelf")
-        .refreshable { await model.refresh() }
+        .refreshable {
+            async let items: () = model.refresh()
+            if model.upcomingType != nil { await comingSoon.load() }
+            await downloads.refresh(downloadIDs)
+            await items
+        }
+        .noticeBar(comingSoon.notices, screen: "shelf")
         .overlay {
-            if model.items.isEmpty, !model.isLoading {
-                if let error = model.error {
-                    ContentUnavailableView("Couldn't load", systemImage: "wifi.slash", description: Text(error))
-                } else {
-                    ContentUnavailableView("Empty shelf", systemImage: "books.vertical",
-                        description: Text("Nothing matches these filters."))
-                }
+            if model.upcomingType == nil { emptyState }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if model.items.isEmpty, !model.isLoading {
+            if let error = model.error {
+                ContentUnavailableView("Couldn't load", systemImage: "wifi.slash", description: Text(error))
+            } else if model.section == .upNext {
+                ContentUnavailableView("Nothing up next", systemImage: "heart",
+                    description: Text("Things you want to watch, play, read or pick up go here."))
+            } else {
+                ContentUnavailableView("Empty shelf", systemImage: "books.vertical",
+                    description: Text("Nothing matches these filters."))
             }
         }
     }

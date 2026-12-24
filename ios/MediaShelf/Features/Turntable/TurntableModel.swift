@@ -117,18 +117,13 @@ final class TurntableModel {
             isLoaded = true
             error = nil
         } catch {
-            guard !Self.isCancellation(error) else { return }
+            guard !error.isCancellation else { return }
             if isLoaded { say(error.localizedDescription) } else { self.error = error.localizedDescription }
         }
         // Extras: the page works without them. Picks on their way in win
         // over the saved set.
         if let saved = try? await picks, !isPicking { self.picks = saved }
         if let status = try? await tuneshine { self.tuneshine = status }
-    }
-
-    /// Leaving the screen mid-load cancels it; that isn't worth a message.
-    private static func isCancellation(_ error: any Error) -> Bool {
-        Task.isCancelled || error is CancellationError
     }
 
     // MARK: Plays
@@ -191,38 +186,22 @@ final class TurntableModel {
 
     // MARK: Picking
 
-    /// Picking runs on the server and can take a minute; check back until
-    /// it's done. A dropped connection along the way (the phone locked, say)
-    /// is retried rather than losing the ask.
     func ask(_ mood: String) async {
         guard !isPicking else { return }
         isPicking = true
         defer { isPicking = false }
         let mood = String(mood.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.moodLimit))
         do {
-            let job = try await finishedJob(try await api.askTurntable(mood: mood).jobId)
+            let id = try await api.askTurntable(mood: mood).jobId
+            let job = try await finishedJob(every: pollInterval, within: pickTimeout) {
+                try await api.turntableAsk(id)
+            } isPending: { $0.status == "pending" }
             guard job.status == "done" else { return say("Couldn't pick right now. Try again.") }
             picks = SavedPicks(mood: mood, createdAt: .now, picks: job.picks,
                                fallback: job.fallback, message: job.message)
         } catch {
-            guard !Self.isCancellation(error) else { return }
+            guard !error.isCancellation else { return }
             say(error.localizedDescription)
-        }
-    }
-
-    private func finishedJob(_ id: String) async throws -> AskJob {
-        let deadline = ContinuousClock.now + pickTimeout
-        while true {
-            try await Task.sleep(for: pollInterval)
-            do {
-                let job = try await api.turntableAsk(id)
-                if job.status != "pending" { return job }
-                if ContinuousClock.now >= deadline {
-                    throw APIError.transport("Picking is taking too long. Try again.")
-                }
-            } catch APIError.transport(let message) {
-                if ContinuousClock.now >= deadline { throw APIError.transport(message) }
-            }
         }
     }
 

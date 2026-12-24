@@ -194,7 +194,7 @@ struct TurntableView: View {
             Text("Putting something on?")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.foreground)
-            field("Search your records…", text: $query)
+            ShelfField("Search your records…", text: $query)
                 .accessibilityIdentifier("turntable.search")
 
             let matches = model.matches(query)
@@ -222,9 +222,9 @@ struct TurntableView: View {
 
     private var pickSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("What should I play?")
+            SectionHeading("What should I play?")
             HStack(spacing: 8) {
-                field("mellow, rainy morning…", text: $mood)
+                ShelfField("mellow, rainy morning…", text: $mood)
                     .submitLabel(.go)
                     .onSubmit { ask(mood) }
                     .accessibilityLabel("Your mood")
@@ -250,14 +250,14 @@ struct TurntableView: View {
             if model.isPicking {
                 HStack(spacing: 12) {
                     ProgressView()
-                    secondary("Pulling records off your shelf… this can take up to a minute.")
+                    SecondaryText("Pulling records off your shelf… this can take up to a minute.")
                 }
             } else if model.picks == nil {
-                secondary("Leave it blank to be surprised.")
+                SecondaryText("Leave it blank to be surprised.")
             }
             if let picks = model.picks {
-                secondary(caption(for: picks))
-                if let message = picks.message { secondary(message) }
+                SecondaryText(caption(for: picks))
+                if let message = picks.message { SecondaryText(message) }
                 ForEach(picks.picks) { pickRow($0) }
             }
         }
@@ -275,13 +275,13 @@ struct TurntableView: View {
     private func pickRow(_ pick: TurntablePick) -> some View {
         HStack(alignment: .top, spacing: 12) {
             NavigationLink(value: pick.id) {
-                thumbnail(pick.item.imageURL, title: pick.item.title, size: 64)
+                CoverThumbnail(url: pick.item.imageURL, title: pick.item.title, width: 64)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(pick.item.title)
             VStack(alignment: .leading, spacing: 6) {
                 titleLine(pick.item.title, pick.item.artist)
-                secondary(pick.reason ?? pick.item.lastPlayedAt.map {
+                SecondaryText(pick.reason ?? pick.item.lastPlayedAt.map {
                     "Last played \(TurntableModel.playedAgo($0))"
                 } ?? "Never played")
                 HStack(spacing: 8) {
@@ -303,9 +303,9 @@ struct TurntableView: View {
 
     private var recentlyPlayed: some View {
         VStack(alignment: .leading, spacing: 10) {
-            heading("Recently played")
+            SectionHeading("Recently played")
             if model.recent.isEmpty {
-                secondary("Nothing logged yet.")
+                SecondaryText("Nothing logged yet.")
             }
             ForEach(model.recent.prefix(TurntableModel.recentShown)) { play in
                 HStack(spacing: 8) {
@@ -337,8 +337,8 @@ struct TurntableView: View {
         if !dusty.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    heading("Gathering dust")
-                    secondary("Never played, or the longest since you did.")
+                    SectionHeading("Gathering dust")
+                    SecondaryText("Never played, or the longest since you did.")
                 }
                 .padding(.horizontal)
                 ShelvedGrid(items: dusty, columns: columns) { record in
@@ -357,55 +357,13 @@ struct TurntableView: View {
     @ViewBuilder
     private var noticeBar: some View {
         if let notice = model.notice {
-            HStack(spacing: 12) {
-                Text(notice.text)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.foreground)
-                    .lineLimit(2)
-                    .accessibilityIdentifier("turntable.notice")
-                Spacer(minLength: 0)
-                if notice.undo != nil {
-                    Button("Undo") { Task { await model.undo(notice) } }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.brass)
-                        .accessibilityIdentifier("turntable.undo")
-                }
-            }
-            .shelfCard()
-            .padding(.horizontal)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: notice.id) {
-                AccessibilityNotification.Announcement(notice.text).post()
-                try? await Task.sleep(for: .seconds(10))
-                if !Task.isCancelled { model.dismiss(notice) }
-            }
+            NoticeBar(id: notice.id, text: notice.text, screen: "turntable",
+                      onUndo: notice.undo == nil ? nil : { await model.undo(notice) },
+                      onDismiss: { model.dismiss(notice) })
         }
     }
 
     // MARK: Pieces
-
-    private func heading(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.heading(.title2, weight: .semibold))
-            .foregroundStyle(Theme.foreground)
-    }
-
-    private func secondary(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline)
-            .foregroundStyle(Theme.mutedForeground)
-    }
-
-    private func field(_ prompt: String, text: Binding<String>) -> some View {
-        TextField(prompt, text: text)
-            .autocorrectionDisabled()
-            .foregroundStyle(Theme.foreground)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border, lineWidth: 1))
-    }
 
     private func titleLine(_ title: String, _ artist: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -417,28 +375,11 @@ struct TurntableView: View {
 
     private func row(title: String, artist: String, imageURL: URL?) -> some View {
         HStack(spacing: 12) {
-            thumbnail(imageURL, title: title, size: 44)
+            CoverThumbnail(url: imageURL, title: title, width: 44)
             titleLine(title, artist)
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-
-    private func thumbnail(_ url: URL?, title: String, size: CGFloat) -> some View {
-        RemoteImage(url: url) { phase in
-            if case .success(let image) = phase {
-                image.resizable().scaledToFill()
-            } else {
-                ZStack {
-                    Theme.coverBackground
-                    Text(title.prefix(1).uppercased())
-                        .font(.system(size: size * 0.34, design: .serif).weight(.bold))
-                        .foregroundStyle(Theme.coverPlaceholderText)
-                }
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }

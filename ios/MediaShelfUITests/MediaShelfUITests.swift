@@ -296,6 +296,45 @@ final class MediaShelfUITests: XCTestCase {
         }
     }
 
+    // MARK: For You, Up Next, and Year in review
+
+    @MainActor
+    func testAskWhatToWatchAndAddAPick() {
+        let app = launch()
+        let pick = app.buttons["forYou.pick"]
+        openTab("For You", in: app, expecting: pick)
+        pick.tap()
+        let add = app.buttons["forYou.add.Green Room"]
+        assertExists(add, timeout: 15, "No picks came back", in: app)
+        while !add.isHittable { app.swipeUp() }
+        add.tap()
+        let notice = app.staticTexts["forYou.notice"]
+        assertExists(notice, "Adding a pick should say so", in: app)
+        XCTAssertEqual(notice.label, "Added Green Room to Up Next")
+    }
+
+    @MainActor
+    func testUpNextDownload() {
+        let app = launch()
+        app.buttons["home.upNext"].tap()
+        let show = app.buttons["shelf.item.Severance"]
+        assertExists(show, "Severance should be on Up Next", in: app)
+        XCTAssertFalse(app.buttons["shelf.item.Andor"].exists, "What you already have stays off Up Next")
+        show.tap()
+        let download = app.buttons["download.request"]
+        assertExists(download, "No Download button", in: app)
+        download.tap()
+        XCTAssertTrue(download.waitForNonExistence(timeout: 5), "Should change to Requested")
+    }
+
+    @MainActor
+    func testYearInReviewOpensFromHome() {
+        let app = launch()
+        app.buttons["home.yearReview"].tap()
+        assertExists(app.staticTexts["year.totals"], "Year in review didn't load", in: app)
+        XCTAssertTrue(app.buttons["year.item.Superbad"].exists)
+    }
+
     // MARK: Empty state and sign out
 
     @MainActor

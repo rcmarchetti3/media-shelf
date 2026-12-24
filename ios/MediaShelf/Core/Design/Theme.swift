@@ -91,6 +91,10 @@ enum Theme {
     static let coverBackground = Color.oklch(0.28, 0.03, 52)
     /// The initial letter drawn on an empty cover.
     static let coverPlaceholderText = Color.oklch(0.55, 0.05, 60)
+    /// Text printed on a cover's face (`.item-info`), and the fade behind it.
+    static let coverTitle = Color.oklch(0.93, 0.02, 80)
+    static let coverDetail = Color.oklch(0.72, 0.06, 65)
+    static let coverFade = Color.oklch(0.10, 0.02, 50, alpha: 0.93)
     /// Shadow every cover casts to its right, like it's leaning on the next one.
     static let coverShadow = Color.oklch(0.10, 0.02, 50, alpha: 0.55)
 

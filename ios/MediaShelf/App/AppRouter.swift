@@ -14,12 +14,13 @@ import Observation
 @MainActor
 @Observable
 final class AppRouter {
-    enum Tab: Hashable { case home, shelf, turntable, search, settings }
+    enum Tab: Hashable { case home, shelf, forYou, turntable, search }
 
     struct ShelfRequest: Equatable {
         let id = UUID()
         /// Nil means the whole collection.
         let mediaType: MediaType?
+        var section: ShelfModel.Section = .collection
         /// Set to open one item instead of filtering the grid.
         var itemID: UUID? = nil
     }
@@ -32,6 +33,12 @@ final class AppRouter {
     /// Switch to the Shelf tab filtered to one media type (or everything).
     func showShelf(_ mediaType: MediaType?) {
         shelfRequest = ShelfRequest(mediaType: mediaType)
+        tab = .shelf
+    }
+
+    /// Switch to the Shelf tab on Up Next, all types.
+    func showUpNext() {
+        shelfRequest = ShelfRequest(mediaType: nil, section: .upNext)
         tab = .shelf
     }
 

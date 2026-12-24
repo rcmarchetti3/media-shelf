@@ -25,6 +25,8 @@ struct ShelfGrid: View {
     var onSelect: @MainActor (CollectionItem) -> Void
     var onReachEnd: @MainActor (CollectionItem) -> Void = { _ in }
     var zoomNamespace: Namespace.ID? = nil
+    /// Where each title's download stands, on Up Next.
+    var downloads: [UUID: DownloadsModel.Entry] = [:]
 
     static let regularColumns = 4
     static let compactColumns = 3
@@ -36,7 +38,7 @@ struct ShelfGrid: View {
     var body: some View {
         ShelvedGrid(items: items, columns: Self.columns(for: sizeClass)) { item in
             Button { onSelect(item) } label: {
-                ShelfItemView(item: item)
+                ShelfItemView(item: item, download: downloads[item.id])
             }
             .buttonStyle(CoverButtonStyle())
             .accessibilityIdentifier("shelf.item.\(item.title)")

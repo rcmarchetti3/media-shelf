@@ -29,6 +29,11 @@ enum APIError: LocalizedError, Sendable {
     }
 }
 
+extension Error {
+    /// Leaving a screen mid-load cancels it; that isn't worth a message.
+    var isCancellation: Bool { Task.isCancelled || self is CancellationError }
+}
+
 /// FastAPI's default error body: {"detail": "..."} or {"detail": [...]}.
 struct FastAPIErrorBody: Decodable {
     let detail: JSONValue?

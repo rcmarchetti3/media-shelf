@@ -51,7 +51,11 @@ MediaShelf/
 └── Features/       One folder per tab or screen
     ├── Auth/       Sign in, register           (LoginPage, RegisterPage)
     ├── Home/       Stats and recent shelf      (DashboardPage)
-    ├── Shelf/      Collection grid and filters (CollectionPage)
+    ├── Shelf/      Collection and Up Next      (CollectionPage)
+    ├── Upcoming/   Coming soon shelf           (ComingSoonShelf)
+    ├── Downloads/  Seerr requests and fixes    (DownloadButton, FixDialog)
+    ├── ForYou/     What should I watch, picks  (RecommendationsPage)
+    ├── Year/       Year in review              (YearReviewPage)
     ├── Item/       Item detail and editing     (ItemDetailPage)
     ├── Turntable/  Picks, play log, Spin this links (TurntablePage)
     ├── Search/     External search, add        (SearchPage)
@@ -82,7 +86,7 @@ If you've written React, `@Observable` is roughly a store, `@State` is `useState
 ## Not done yet
 
 - Recommendations. `RecommendationEngine.swift` has the types and the availability check, no ranking yet.
-- The web's For You, Up Next downloads, Coming soon, and Year in Review.
+- Checking whether you have a digital copy of a record (`/digital-copies`).
 - Custom fields (`/custom-fields`). Model and UI both missing.
 - Household admin in Settings lists users but doesn't edit them yet.
 - Offline cache. Everything fetches live.

@@ -201,3 +201,65 @@ struct PlayedAgoTests {
         #expect(TurntableModel.playedAgo(try date(12, 12), now: now, calendar: calendar) == "12 days ago")
     }
 }
+
+struct DateParsingTests {
+    @Test("Reads every way the server writes a time", arguments: [
+        "2026-04-03T21:42:38.123456", "2026-04-03T21:42:38.123456+00:00", "2026-04-03T21:42:38Z",
+        "2026-04-03T21:42:38", "2026-04-03T17:42:38.123456-04:00",
+    ])
+    func parses(_ raw: String) throws {
+        let date = try #require(APIClient.parseDate(raw))
+        #expect(Int(date.timeIntervalSince1970) == 1_775_252_558)
+    }
+}
+
+struct UpcomingTextTests {
+    private func info(_ date: String, _ kind: UpcomingInfo.DateKind = .streaming, season: Int? = nil) -> UpcomingInfo {
+        UpcomingInfo(date: date, dateKind: kind, services: ["Netflix"], season: season)
+    }
+
+    @Test("Dates read as local days, and today counts as out")
+    func lines() throws {
+        let calendar = Calendar.current
+        let now = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 5, hour: 9)))
+        #expect(info("2027-01-09").tag(now: now) == "Jan 9")
+        #expect(info("2027-01-05").tag(now: now) == "Out now")
+        #expect(info("2027-01-09", season: 2).line(now: now) == "Season 2 comes to Netflix on Saturday, January 9.")
+        #expect(info("2027-01-09", season: 1).line(now: now) == "Comes to Netflix on Saturday, January 9.")
+        #expect(info("2027-01-04", season: 2).line(now: now) == "Season 2 is out now on Netflix, since Monday, January 4.")
+        #expect(info("2027-01-09", .theaters).line(now: now) == "Opens in theaters on Saturday, January 9. No Netflix date yet.")
+        #expect(info("2027-01-09", season: 3).note == "Netflix · Season 3")
+    }
+}
+
+struct TimeLeftTests {
+    @Test("Queue times read like a person would say them")
+    func timeLeft() {
+        #expect(DownloadsModel.describeTimeLeft("07:50:29") == "About 7h 50m left")
+        #expect(DownloadsModel.describeTimeLeft("1.02:00:00") == "About 1d 2h left")
+        #expect(DownloadsModel.describeTimeLeft("00:12:01") == "About 12m left")
+        #expect(DownloadsModel.describeTimeLeft("00:00:20") == "Finishing up")
+        #expect(DownloadsModel.describeTimeLeft(nil) == nil)
+    }
+}
+
+@MainActor
+struct ServerPicksTextTests {
+    @Test("Google Books HTML becomes plain text")
+    func plainText() {
+        #expect(ServerPicksModel.plainText("<p>One <b>bold</b> &amp; two.</p><p>I &lt;3 it</p>") == "One bold & two.\nI <3 it")
+    }
+
+    @Test("Model names drop the provider")
+    func modelName() {
+        #expect(ServerPicksModel.modelName("ollama:gemma3:12b") == "gemma3:12b")
+        #expect(ServerPicksModel.modelName(nil) == "AI")
+    }
+
+    @Test("Records get a line of facts")
+    func vinylFacts() {
+        let facts = ServerPicksModel.vinylFacts(["genres": .array([.string("Jazz")]), "label": .string("Blue Note"),
+                                                 "tracklist": .array([.string("a"), .string("b")])])
+        #expect(facts == "Jazz · Blue Note · 2 tracks")
+    }
+}

@@ -12,6 +12,10 @@ enum ItemStatus: Hashable, Sendable {
     case playing, wantToPlay, beat, lettingGo
     case other(String)
 
+    /// Every "don't have it yet" status. These items live on Up Next, not in
+    /// the collection.
+    static let wants: [ItemStatus] = [.wantToWatch, .wantToPlay, .wishlist]
+
     init(rawValue: String) {
         switch rawValue {
         case "owned": self = .owned

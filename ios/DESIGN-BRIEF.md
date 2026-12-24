@@ -27,10 +27,12 @@ Tab bar with five tabs:
 | Tab | Symbol | What it is |
 |---|---|---|
 | Home | `house` | Dashboard: stats and recently added |
-| Shelf | `books.vertical` | The collection, filterable by media type |
+| Shelf | `books.vertical` | The collection and Up Next, filterable by media type |
+| For You | `sparkles` | Something to watch tonight, and the server's picks |
 | Turntable | `opticaldisc` | What to play, and a log of what you put on |
 | Search | `magnifyingglass` | Search external sources and add to shelf |
-| Settings | `gear` | Profile, server, household admin |
+
+A sixth tab would fold into "More", so Settings (`gear`) opens as a sheet from Home.
 
 Search uses the system search tab role, so it becomes a search field in the tab bar on iOS 26 and later.
 
@@ -107,7 +109,19 @@ Sections: Profile (display name, email), Server (URL, connection status), Appear
 
 Plain system `Form`. No design needed beyond grouping.
 
-### 7. Recommendations (later)
+### 7. For You
+
+Replaces `RecommendationsPage.tsx`: "What should I watch?" with its picks in one column (two equal ones on the inner display), then the server's picks on shelves. Tapping a pick opens a sheet with why it was picked.
+
+### 8. Up Next, Coming soon, downloads
+
+Up Next is the other half of the Shelf tab's switch. Movies, TV Shows, and Documentaries open with a Coming soon shelf that scrolls sideways, with the date as a brass tag on each cover. A cover is too small for a button, so on Up Next it only shows where a download stands; asking for one, or fixing a stuck one, happens on the detail screen.
+
+### 9. Year in review
+
+Replaces `YearReviewPage.tsx`, pushed from Home. One shelf per media type; tapping a cover opens a sheet to set the month or take it out.
+
+### 10. On-device recommendations
 
 Not in the first pass. When it lands it'll be a section on Home: "You might like," a horizontal row of candidates with a one-line reason under each. Reserve the space in the Home layout but don't design it yet.
 

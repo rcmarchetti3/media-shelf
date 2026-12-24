@@ -73,6 +73,7 @@ final class MockStore: @unchecked Sendable {
     private var _plays: [Play] = []
     private var _picks: SavedPicks?
     private var _pollsLeft = 0
+    private var _discovery = MockDiscovery()
     private(set) var requestLog: [String] = []
 
     var items: [CollectionItem] { lock.withLock { _items } }
@@ -87,6 +88,7 @@ final class MockStore: @unchecked Sendable {
             _plays = []
             _picks = nil
             _pollsLeft = 0
+            _discovery = MockDiscovery()
             requestLog = []
         }
     }
@@ -143,6 +145,11 @@ final class MockStore: @unchecked Sendable {
             return _pollsLeft > 0
         }
     }
+
+    /// Reads or changes what the routes in MockServer+Discovery remember.
+    /// Don't call back into the store from inside: the lock isn't recursive.
+    @discardableResult
+    func discovery<T>(_ body: (inout MockDiscovery) -> T) -> T { lock.withLock { body(&_discovery) } }
 
     func log(_ line: String) { lock.withLock { requestLog.append(line) } }
 
@@ -275,10 +282,11 @@ enum MockRouter {
             return ok(store.user)
 
         case ("GET", "/collection"):
-            return ok(listCollection(query, from: store.items))
+            return ok(listCollection(components.queryItems ?? [], from: store.items))
 
         case ("GET", "/collection/stats"):
-            let items = store.items
+            // What's owned: want-list items are left out, like the server does.
+            let items = store.items.filter { !isWanted($0) }
             func count(_ t: MediaType) -> Int { items.filter { $0.mediaType == t }.count }
             return ok(CollectionStats(total: items.count, vinyl: count(.vinyl), book: count(.book), movie: count(.movie),
                                       show: count(.show), documentary: count(.documentary), audiobook: count(.audiobook),
@@ -309,6 +317,7 @@ enum MockRouter {
         }
 
         if let reply = turntable(method, path, json: json, store: store) { return reply }
+        if let reply = discovery(method, path, query: query, json: json, store: store) { return reply }
 
         // /collection/{id}
         if path.hasPrefix("/collection/"), let id = UUID(uuidString: String(path.dropFirst("/collection/".count))) {
@@ -333,6 +342,9 @@ enum MockRouter {
                         addedAt: old.addedAt, updatedAt: .now, addedByName: old.addedByName)
                     items[index] = new
                     updated = new
+                }
+                if let finished = json["finished_at"] {
+                    store.discovery { $0.finished[id] = finished.displayString.flatMap(APIClient.parseDate) }
                 }
                 return ok(updated!)
             case "DELETE":
@@ -414,10 +426,19 @@ enum MockRouter {
         TokenResponse(accessToken: MockServer.accessToken, refreshToken: MockServer.refreshToken)
     }
 
-    private static func listCollection(_ query: [String: String], from all: [CollectionItem]) -> CollectionPage {
+    private static func isWanted(_ item: CollectionItem) -> Bool {
+        item.itemStatus.map(ItemStatus.wants.contains) ?? false
+    }
+
+    private static func listCollection(_ parameters: [URLQueryItem], from all: [CollectionItem]) -> CollectionPage {
         var items = all
+        let query = Dictionary(parameters.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+        func values(_ name: String) -> [String] { parameters.filter { $0.name == name }.compactMap(\.value) }
+        let only = values("status")
+        let except = values("exclude_status")
         if let t = query["media_type"], let type = MediaType(rawValue: t) { items = items.filter { $0.mediaType == type } }
-        if let s = query["status"] { items = items.filter { $0.status == s } }
+        if !only.isEmpty { items = items.filter { only.contains($0.status ?? "") } }
+        items = items.filter { !except.contains($0.status ?? "") }
         if query["is_favorite"] == "true" { items = items.filter(\.isFavorite) }
         if let q = query["q"]?.lowercased(), !q.isEmpty { items = items.filter { $0.title.lowercased().contains(q) } }
 
@@ -440,18 +461,18 @@ enum MockRouter {
                               totalPages: max(1, Int((Double(total) / Double(size)).rounded(.up))))
     }
 
-    private static func stringArray(_ value: JSONValue?) -> [String] {
+    static func stringArray(_ value: JSONValue?) -> [String] {
         if case .array(let values)? = value {
             return values.compactMap { if case .string(let s) = $0 { return s } else { return nil } }
         }
         return []
     }
 
-    private static func ok<T: Encodable>(_ value: T, status: Int = 200) -> Reply {
+    static func ok<T: Encodable>(_ value: T, status: Int = 200) -> Reply {
         Reply(status: status, body: (try? encoder.encode(value)) ?? Data("{}".utf8))
     }
 
-    private static func error(_ status: Int, _ detail: String) -> Reply {
+    static func error(_ status: Int, _ detail: String) -> Reply {
         Reply(status: status, body: (try? encoder.encode(["detail": detail])) ?? Data())
     }
 }
@@ -542,6 +563,9 @@ enum MockFixtures {
         item("Nina Simone - Pastel Blues", .vinyl, status: "owned", cover: cover("pastelblues"), daysAgo: 14),
         item("Talking Heads - Remain in Light", .vinyl, status: "letting_go", daysAgo: 15),
     ]
+
+    /// The fixtures you have, without the ones you only want.
+    static let owned = items.filter { !($0.itemStatus.map(ItemStatus.wants.contains) ?? false) }
 
     /// Lots of filler for paging tests.
     static func bulk(_ count: Int) -> [CollectionItem] {
