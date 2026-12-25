@@ -69,6 +69,8 @@ struct RecordCard: View {
                 Task { await model.requestCopy(of: item, onChange: onChange) }
             }
             .buttonStyle(.bordered)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .disabled(model.isMatching)
             .accessibilityIdentifier("detail.digitalCopy")
         }

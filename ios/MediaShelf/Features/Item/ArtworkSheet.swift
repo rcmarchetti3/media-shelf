@@ -80,6 +80,7 @@ struct ArtworkSheet: View {
                     Button("Use this image", systemImage: "photo") {
                         if let url = newAddress { Task { await save(["image_url": .string(url.absoluteString)]) } }
                     }
+                    .foregroundStyle(newAddress == nil || isSaving ? Theme.mutedForeground : Theme.brass)
                     .disabled(newAddress == nil || isSaving)
                 }
                 .shelfRow()

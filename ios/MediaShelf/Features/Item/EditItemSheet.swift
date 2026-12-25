@@ -152,10 +152,13 @@ struct EditItemSheet: View {
                 .textInputAutocapitalization(.never)
             TextField("Value", text: $newValue)
             Button("Add field", systemImage: "plus") { addField() }
-                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .foregroundStyle(canAddField ? Theme.brass : Theme.mutedForeground)
+                .disabled(!canAddField)
         }
         .shelfRow()
     }
+
+    private var canAddField: Bool { !newName.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private func addField() {
         guard edits.addField(named: newName, value: newValue) else {
@@ -169,7 +172,7 @@ struct EditItemSheet: View {
 
     private func save() async {
         // A field typed but not added yet still counts.
-        if !newName.trimmingCharacters(in: .whitespaces).isEmpty {
+        if canAddField {
             addField()
             if message != nil { return }
         }
