@@ -1,0 +1,8 @@
+// Your Apple team ID goes in Team.xcconfig next to this file, as one line:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//
+// It's gitignored, and it keeps your team picked when `xcodegen generate`
+// rebuilds the project. Without it, pick the team in Xcode for both the app
+// and the widget.
+#include? "Team.xcconfig"
