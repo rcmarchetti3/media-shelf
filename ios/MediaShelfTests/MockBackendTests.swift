@@ -209,6 +209,16 @@ struct APIClientAgainstMock {
         #expect(MockStore.shared.requestLog.contains("GET /covers/andor.png"))
     }
 
+    @Test("Covers with http addresses load over https, except on the home network", arguments: [
+        ("http://books.google.com/books/content?id=a&zoom=2", "https://books.google.com/books/content?id=a&zoom=2"),
+        ("https://i.discogs.com/a.jpg", "https://i.discogs.com/a.jpg"),
+        ("http://192.168.5.118:8084/a.jpg", "http://192.168.5.118:8084/a.jpg"),
+    ])
+    func securesCovers(address: String, expected: String) throws {
+        let url = try #require(URL(string: address))
+        #expect(ImageLoader.secured(url).absoluteString == expected)
+    }
+
     @Test("ImageLoader fetches a mock cover, caches it, and shares in-flight loads")
     func imageLoader() async throws {
         _ = freshClient()

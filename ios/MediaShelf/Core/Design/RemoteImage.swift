@@ -66,12 +66,23 @@ actor ImageLoader {
         cache.object(forKey: url as NSURL)
     }
 
+    /// Google Books hands out http:// covers. Browsers quietly upgrade those
+    /// to https, but iOS refuses plain http outside the home network, so the
+    /// cover would never load.
+    static func secured(_ url: URL) -> URL {
+        guard url.scheme?.lowercased() == "http", let host = url.host(), !ServerConfig.isLocalAddress(host),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        else { return url }
+        parts.scheme = "https"
+        return parts.url ?? url
+    }
+
     func load(_ url: URL) async throws -> UIImage {
         if let hit = cache.object(forKey: url as NSURL) { return hit }
         if let running = inFlight[url] { return try await running.value }
 
         let task = Task<UIImage, Error> { [session] in
-            let (data, _) = try await session.data(from: url)
+            let (data, _) = try await session.data(from: Self.secured(url))
             guard let image = UIImage(data: data) else { throw LoadError.notAnImage }
             return image
         }
