@@ -46,7 +46,11 @@ final class RecommendationModel {
     var addError: String?
 
     private let api: APIClient
-    private var loadTask: Task<Void, Never>?
+    /// Ranking runs on its own, so nothing on screen waits for it.
+    private var rankTask: Task<Void, Never>?
+    /// The model can take minutes. After this the order stays as it is, so
+    /// covers don't move under someone's finger.
+    private static let rankTimeout: Duration = .seconds(20)
 
     init(api: APIClient = .shared) { self.api = api }
 
@@ -56,7 +60,6 @@ final class RecommendationModel {
     }
 
     func refresh() async {
-        loadTask?.cancel()
         await load()
     }
 
@@ -81,6 +84,7 @@ final class RecommendationModel {
     // MARK: Pipeline
 
     private func load() async {
+        rankTask?.cancel()
         phase = .loading
         rankedOnDevice = false
         do {
@@ -127,7 +131,12 @@ final class RecommendationModel {
             suggestions = Self.interleaved(picked, by: \.seedTitle)
             phase = .ready
 
-            await rankOnDevice(seeds: seeds)
+            let ranking = Task { await rankOnDevice(seeds: seeds) }
+            rankTask = ranking
+            Task {
+                try? await Task.sleep(for: Self.rankTimeout)
+                ranking.cancel()
+            }
         } catch is CancellationError {
         } catch {
             phase = .failed(error.localizedDescription)
@@ -146,7 +155,7 @@ final class RecommendationModel {
             "\(seed.title) (\(seed.mediaType.singular.lowercased())\(seed.rating.map { ", \($0) stars" } ?? ""))"
         }.joined(separator: "; ")
 
-        guard let ranked = try? await RecommendationEngine.rank(candidates, taste: taste) else { return }
+        guard let ranked = try? await RecommendationEngine.rank(candidates, taste: taste), !Task.isCancelled else { return }
         var byID = Dictionary(uniqueKeysWithValues: suggestions.map { ($0.id, $0) })
         var ordered: [Suggestion] = []
         for pick in ranked {
