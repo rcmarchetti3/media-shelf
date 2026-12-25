@@ -305,9 +305,13 @@ struct ItemEditsTests {
         edits.setText("Drama, Mystery", for: "genre")
         edits.setText("30", for: "episodes")
         edits.removeField("seasons_count")
-        #expect(edits.addField(named: "Vinyl Color", value: "Red"))
-        #expect(!edits.addField(named: "genre", value: "x"))
-        #expect(!edits.addField(named: "cast", value: "x"))
+        // #expect can't call a mutating method, so add first and check after.
+        let addedNew = edits.addField(named: "Vinyl Color", value: "Red")
+        let addedShown = edits.addField(named: "genre", value: "x")
+        let addedHidden = edits.addField(named: "cast", value: "x")
+        #expect(addedNew)
+        #expect(!addedShown)
+        #expect(!addedHidden)
         guard case .object(let metadata)? = edits.patch()["metadata"] else {
             Issue.record("No metadata in the patch")
             return
@@ -321,7 +325,8 @@ struct ItemEditsTests {
     @Test("A finished date is sent as noon in New York, and only when the day changed")
     func finished() throws {
         var item = show
-        item.finishedAt = try #require(APIClient.parseDate("2026-04-04T03:30:00Z"))
+        let finishedAt: Date = try #require(APIClient.parseDate("2026-04-04T03:30:00Z"))
+        item.finishedAt = finishedAt
         var edits = ItemEdits(item: item)
         #expect(edits.finishedOn.map(ItemEdits.dayString) == "2026-04-03", "Still the 3rd in New York")
         #expect(edits.patch()["finished_at"] == nil)
