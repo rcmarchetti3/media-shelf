@@ -12,21 +12,37 @@ struct RecordCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Button("Playing this") { Task { await model.play(item, onChange: onChange) } }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Theme.onBrass)
-                    .disabled(model.isLogging)
-                    .accessibilityIdentifier("detail.play")
-                Text(playsLine)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .accessibilityIdentifier("detail.plays")
-                Spacer(minLength: 0)
+            // Beside each other when the line gets a readable width, stacked in
+            // the inner display's narrow column.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    playButton
+                    plays.frame(minWidth: 140, idealWidth: 140, maxWidth: .infinity, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    playButton
+                    plays
+                }
             }
             if let copy = model.copy { digitalCopy(copy) }
         }
         .shelfCard()
+    }
+
+    private var playButton: some View {
+        Button("Playing this") { Task { await model.play(item, onChange: onChange) } }
+            .buttonStyle(.borderedProminent)
+            .foregroundStyle(Theme.onBrass)
+            .fixedSize()
+            .disabled(model.isLogging)
+            .accessibilityIdentifier("detail.play")
+    }
+
+    private var plays: some View {
+        Text(playsLine)
+            .font(.subheadline)
+            .foregroundStyle(Theme.mutedForeground)
+            .accessibilityIdentifier("detail.plays")
     }
 
     private var playsLine: String {

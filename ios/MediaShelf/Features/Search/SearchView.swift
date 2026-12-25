@@ -8,7 +8,8 @@
 // Compact: tap a cover for a preview sheet with the Add button.
 // Regular: results on the left, the selected one's preview on the right.
 // The search field is pinned under the title so it is always visible, and
-// the media type picker is the search scope bar.
+// the media type chips sit under it, like the Shelf tab's. (A search scope
+// bar cut seven labels down to "TV S…" and hid when the field lost focus.)
 
 import SwiftUI
 
@@ -78,15 +79,35 @@ struct SearchView: View {
             .searchable(text: $model.query,
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search \(model.mediaType.label.lowercased())")
-            .searchScopes($model.mediaType, activation: .onSearchPresentation) {
-                ForEach(MediaType.allCases) { type in
-                    Text(type.label).tag(type)
+    }
+
+    /// What to search for. Scrolls to the selected one, since Add on the
+    /// Shelf tab can pick a type that starts off the edge.
+    private var typeChips: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(MediaType.allCases) { type in
+                        TypeChip(label: type.label, symbol: type.symbol, isSelected: model.mediaType == type) {
+                            model.mediaType = type
+                        }
+                        .accessibilityIdentifier("search.chip.\(type.rawValue)")
+                        .id(type)
+                    }
                 }
+                .padding(.horizontal)
             }
+            .sidewaysStrip()
+            .onAppear { proxy.scrollTo(model.mediaType, anchor: .center) }
+            .onChange(of: model.mediaType) { _, type in
+                withAnimation { proxy.scrollTo(type, anchor: .center) }
+            }
+        }
     }
 
     private var searchResultsContent: some View {
         ScrollView {
+            typeChips.padding(.top, 8)
             if !model.results.isEmpty {
                 Text(resultsLine)
                     .font(Theme.heading(.title3, weight: .semibold))
@@ -95,7 +116,8 @@ struct SearchView: View {
                     .padding(.horizontal)
                     .padding(.top, 8)
             }
-            ShelvedGrid(items: model.results, columns: ShelfGrid.columns(for: sizeClass)) { result in
+            // Always the narrow count: on the inner display this is a sidebar.
+            ShelvedGrid(items: model.results, columns: ShelfGrid.compactColumns) { result in
                 Button {
                     if sizeClass == .regular { selected = result } else { sheetResult = result }
                 } label: {
@@ -199,7 +221,7 @@ struct SearchWelcome: View {
                 Text("Find something new")
                     .font(Theme.heading(.title2))
                     .foregroundStyle(Theme.foreground)
-                Text("Searching \(source) for \(mediaType.label.lowercased()). Change the type in the scope bar.")
+                Text("Searching \(source) for \(mediaType.label.lowercased()). Pick a type above to look for something else.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.mutedForeground)
                     .multilineTextAlignment(.center)

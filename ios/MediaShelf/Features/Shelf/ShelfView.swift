@@ -237,7 +237,7 @@ struct ShelfView: View {
             }
             .padding(.horizontal)
         }
-        .scrollClipDisabled()
+        .sidewaysStrip()
     }
 
     @ToolbarContentBuilder

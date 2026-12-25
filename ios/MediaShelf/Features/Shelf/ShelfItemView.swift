@@ -26,30 +26,55 @@ struct ShelfItemView: View {
                     .foregroundStyle(Theme.glowWishlist)
                     .shadow(color: .black.opacity(0.6), radius: 2)
                     .padding(5)
-                    .accessibilityLabel("Favorite")
             }
         }
         .overlay(alignment: .topLeading) {
             if let download { DownloadBadge(download: download) }
         }
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        // One element, read once: the title, then everything printed on it.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(spokenDetails)
+    }
+
+    private var rating: Int? { item.rating.flatMap { $0 > 0 ? $0 : nil } }
+
+    private var spokenDetails: String {
+        [item.mediaType.singular, item.itemStatus?.label, rating.map { "\($0) of 5 stars" },
+         item.isFavorite ? "Favorite" : nil, download?.spokenState]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 
     private var caption: some View {
         CoverCaption(title: item.title) {
-            if let status = item.itemStatus {
-                Image(systemName: status.symbol)
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(status.tint)
-                    .accessibilityLabel(status.label)
+            // On a narrow cover the line gets smaller, then loses the type.
+            // Cutting the stars short would show the wrong rating.
+            ViewThatFits(in: .horizontal) {
+                detailLine(showsType: true)
+                detailLine(showsType: true).font(.system(size: 7.5))
+                detailLine(showsType: rating == nil)
             }
-            Text(item.mediaType.singular)
-            if let rating = item.rating, rating > 0 {
-                Text(String(repeating: "★", count: rating))
-                    .foregroundStyle(Theme.brass)
-                    .accessibilityLabel("\(rating) of 5 stars")
+        }
+    }
+
+    private func detailLine(showsType: Bool) -> some View {
+        HStack(spacing: 3) {
+            statusMark
+            if showsType { Text(item.mediaType.singular) }
+            if let rating {
+                Text(String(repeating: "★", count: rating)).foregroundStyle(Theme.brass)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var statusMark: some View {
+        if let status = item.itemStatus {
+            Image(systemName: status.symbol)
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(status.tint)
         }
     }
 }

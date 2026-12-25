@@ -96,8 +96,13 @@ enum ItemStatus: Hashable, Sendable {
         }
     }
 
-    /// Color for labels and icons that talk about this status.
+    /// Color for labels and icons that talk about this status. The owned and
+    /// dropped glows are too dark to read as text, so those get lighter ones.
     var tint: Color {
-        glow ?? Theme.mutedForeground
+        switch self {
+        case .owned: Theme.statusOwnedText
+        case .dropped, .lettingGo: Theme.statusDroppedText
+        default: glow ?? Theme.mutedForeground
+        }
     }
 }

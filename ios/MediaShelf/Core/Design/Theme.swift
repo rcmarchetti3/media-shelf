@@ -119,6 +119,9 @@ enum Theme {
     static let glowWishlist = Color.oklch(0.60, 0.14, 330)
     static let glowDropped = Color.oklch(0.50, 0.12, 25)
     static let glowOwned = Color.oklch(0.55, 0.08, 80)
+    /// The same hues, light enough to read on a card.
+    static let statusOwnedText = Color.oklch(0.72, 0.09, 80)
+    static let statusDroppedText = Color.oklch(0.67, 0.14, 25)
 
     // MARK: Type
 

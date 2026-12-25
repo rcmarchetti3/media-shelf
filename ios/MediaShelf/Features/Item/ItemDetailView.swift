@@ -346,16 +346,15 @@ struct ItemDetailView: View {
         [item.totalSeasons, liveSeasons].compactMap { $0 }.max()
     }
 
-    /// The free-form metadata from the source API as a two-column spec
-    /// sheet, minus keys shown elsewhere. Same filter as SEASON_KEYS in
-    /// statuses.ts, plus ids and the long-form text.
+    /// The free-form metadata from the source API as a spec sheet, in as many
+    /// columns as fit, minus keys shown elsewhere. Same filter as SEASON_KEYS
+    /// in statuses.ts, plus ids and the long-form text.
     @ViewBuilder
     private func specsCard(_ item: CollectionItem) -> some View {
         let rows = item.specRows
         if !rows.isEmpty {
             card("Details") {
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading),
-                                    GridItem(.flexible(), alignment: .topLeading)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), alignment: .topLeading)],
                           alignment: .leading, spacing: 14) {
                     ForEach(rows, id: \.0) { row in
                         VStack(alignment: .leading, spacing: 2) {

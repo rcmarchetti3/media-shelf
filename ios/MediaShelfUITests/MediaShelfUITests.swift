@@ -41,14 +41,24 @@ final class MediaShelfUITests: XCTestCase {
         XCTFail("Couldn't reach the \(name) tab.\n\(app.debugDescription)")
     }
 
-    /// Scroll a horizontally arranged element into view before tapping it.
+    /// Drag a sideways row until this element is well inside the screen, then
+    /// tap it. Drags go toward the element and stop without a fling, since
+    /// `swipeLeft` can throw the row right past it.
     /// `isHittable` throws for offscreen elements, so compare frames instead.
     @MainActor
-    private func tapScrollingIntoView(_ element: XCUIElement, neighbor: XCUIElement, in app: XCUIApplication) {
+    private func tapScrollingIntoView(_ element: XCUIElement, in app: XCUIApplication) {
         let screen = app.windows.firstMatch.frame
+        // Clear of the edges, and of the rail on iPhone Duo's trailing side.
+        let reach = (screen.minX + screen.width * 0.1)...(screen.minX + screen.width * 0.7)
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         var tries = 0
-        while !(element.exists && screen.contains(element.frame)), tries < 4 {
-            neighbor.swipeLeft()
+        while !reach.contains(element.frame.midX), tries < 6 {
+            let y = element.frame.midY - screen.minY
+            let goLeft = element.frame.midX > reach.upperBound
+            let from = screen.width * (goLeft ? 0.7 : 0.2), to = screen.width * (goLeft ? 0.2 : 0.7)
+            origin.withOffset(CGVector(dx: from, dy: y))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: to, dy: y)),
+                       withVelocity: .default, thenHoldForDuration: 0.3)
             tries += 1
         }
         XCTAssertTrue(screen.contains(element.frame), "\(element) never scrolled on screen")
@@ -184,7 +194,7 @@ final class MediaShelfUITests: XCTestCase {
     func testLongTitleAndMissingCoverDontBreakTheShelf() {
         let app = launch()
         openTab("Shelf", in: app, expecting: app.buttons["shelf.chip.all"])
-        tapScrollingIntoView(app.buttons["shelf.chip.audiobook"], neighbor: app.buttons["shelf.chip.movie"], in: app)
+        tapScrollingIntoView(app.buttons["shelf.chip.audiobook"], in: app)
         let longOne = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf.item.The Rise and Fall'")).firstMatch
         assertExists(longOne, "Long-titled audiobook missing", in: app)
         XCTAssertTrue(longOne.isHittable)
@@ -295,6 +305,23 @@ final class MediaShelfUITests: XCTestCase {
     }
 
     @MainActor
+    func testSearchChipsChangeTheType() {
+        let app = launch()
+        let field = openSearch(in: app)
+        // Picking a chip centers it, which brings the next one into reach.
+        for type in ["movie", "show", "book"] {
+            let chip = app.buttons["search.chip.\(type)"]
+            assertExists(chip, "Type chips should show before anything is typed", in: app)
+            chip.tap()
+            let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: chip)
+            wait(for: [selected], timeout: 5)
+        }
+        field.tap()
+        field.typeText("Dune")
+        assertExists(app.buttons["search.result.Children of Dune"], "Should search books", in: app)
+    }
+
+    @MainActor
     func testOwnedResultIsMarked() {
         let app = launch()
         let field = openSearch(in: app)
@@ -361,8 +388,13 @@ final class MediaShelfUITests: XCTestCase {
     @MainActor
     func testSignOutReturnsToLogin() {
         let app = launch()
-        openTab("Settings", in: app, expecting: app.buttons["settings.signOut"])
-        app.buttons["settings.signOut"].tap()
+        openTab("Settings", in: app, expecting: app.navigationBars["Settings"])
+        // Last in the list. On iPhone Duo's outer display it starts below the
+        // fold, and a list doesn't create rows until they're near the screen.
+        let signOut = app.buttons["settings.signOut"]
+        for _ in 0..<4 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
+        assertExists(signOut, "No Sign out button", in: app)
+        signOut.tap()
         assertExists(app.textFields["login.username"], "Should land on sign in", in: app)
     }
 

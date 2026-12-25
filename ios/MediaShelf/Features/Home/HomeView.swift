@@ -47,10 +47,14 @@ struct HomeView: View {
             .navigationTitle("Home")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable {
-                async let a: () = model.load()
-                async let b: () = recommendations.refresh()
-                async let c: () = turntable.load()
-                _ = await (a, b, c)
+                // In its own task: SwiftUI cancels this one when loading
+                // redraws Home, which would cut the refresh short.
+                await Task {
+                    async let a: () = model.load()
+                    async let b: () = recommendations.refresh()
+                    async let c: () = turntable.load()
+                    _ = await (a, b, c)
+                }.value
             }
             .task { await model.load() }
             .task { await turntable.load() }
@@ -151,7 +155,7 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { plaqueStrip }.padding(.horizontal)
             }
-            .scrollClipDisabled()
+            .sidewaysStrip()
         }
     }
 

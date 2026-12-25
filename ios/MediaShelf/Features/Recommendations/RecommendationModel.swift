@@ -84,9 +84,7 @@ final class RecommendationModel {
     // MARK: Pipeline
 
     private func load() async {
-        rankTask?.cancel()
         phase = .loading
-        rankedOnDevice = false
         do {
             async let ratedPage = api.listCollection(.init(sortBy: "rating", sortOrder: "desc", pageSize: 24))
             async let recentPage = api.listCollection(.init(sortBy: "added_at", sortOrder: "desc", pageSize: 24))
@@ -99,7 +97,7 @@ final class RecommendationModel {
             if seeds.isEmpty { seeds = recent.filter { $0.lookup != nil } }
             seeds = Array(seeds.prefix(6))
             guard !seeds.isEmpty else {
-                suggestions = []
+                replaceSuggestions(with: [])
                 phase = .needsRatings
                 return
             }
@@ -127,8 +125,12 @@ final class RecommendationModel {
                 }
             }
 
+            // A search that was cut off is skipped above, so check once more
+            // before a short list replaces a full one.
+            try Task.checkCancellation()
+
             // Interleave seeds so one prolific artist doesn't fill the row.
-            suggestions = Self.interleaved(picked, by: \.seedTitle)
+            replaceSuggestions(with: Self.interleaved(picked, by: \.seedTitle))
             phase = .ready
 
             let ranking = Task { await rankOnDevice(seeds: seeds) }
@@ -137,10 +139,19 @@ final class RecommendationModel {
                 try? await Task.sleep(for: Self.rankTimeout)
                 ranking.cancel()
             }
-        } catch is CancellationError {
+        } catch where error.isCancellation {
+            // Back to a phase that can load again, not a spinner forever.
+            phase = suggestions.isEmpty ? .idle : .ready
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// A new list starts unranked, and ranking of the old one stops.
+    private func replaceSuggestions(with new: [Suggestion]) {
+        rankTask?.cancel()
+        rankedOnDevice = false
+        suggestions = new
     }
 
     /// Let Apple Intelligence reorder and explain, if it's on and ready.

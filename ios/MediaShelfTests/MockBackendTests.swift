@@ -608,6 +608,32 @@ struct RecommendationModelAgainstMock {
         #expect(model.suggestions.isEmpty)
     }
 
+    @Test("A load that's cut off can be run again")
+    func cancelledLoadRecovers() async {
+        let model = RecommendationModel(api: freshClient())
+        let first = Task { await model.loadIfNeeded() }
+        first.cancel()
+        await first.value
+        #expect(model.phase == .idle)
+
+        await model.loadIfNeeded()
+        #expect(model.phase == .ready)
+        #expect(!model.suggestions.isEmpty)
+    }
+
+    @Test("A refresh that's cut off keeps the suggestions and stops loading")
+    func cancelledRefreshKeepsSuggestions() async {
+        let model = RecommendationModel(api: freshClient())
+        await model.loadIfNeeded()
+        let before = Set(model.suggestions.map(\.id))
+
+        let refresh = Task { await model.refresh() }
+        refresh.cancel()
+        await refresh.value
+        #expect(model.phase == .ready)
+        #expect(Set(model.suggestions.map(\.id)) == before)
+    }
+
     @Test("Adding a suggestion posts it with the type's default status")
     func addSuggestion() async {
         let api = freshClient()

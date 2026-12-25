@@ -105,7 +105,7 @@ struct TurntableView: View {
             }
             .padding(.horizontal)
         }
-        .scrollClipDisabled()
+        .sidewaysStrip()
     }
 
     // MARK: On the platter

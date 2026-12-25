@@ -42,7 +42,7 @@ struct CaptionedShelf<Item: Identifiable, Cover: View>: View {
             .padding(.horizontal, 12)
             .padding(.top, topInset)
         }
-        .scrollClipDisabled()
+        .sidewaysStrip()
         .background(alignment: .top) {
             ShelfPlank()
                 .offset(y: topInset + coverHeight - 3)

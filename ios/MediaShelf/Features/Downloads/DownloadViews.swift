@@ -27,6 +27,13 @@ extension DownloadState {
     }
 }
 
+extension DownloadsModel.Entry {
+    /// The badge in words, for VoiceOver. Nil when there's no badge.
+    var spokenState: String? {
+        state == .downloading ? "Downloading, \(progress?.percent ?? 0) percent" : state.label
+    }
+}
+
 struct DownloadBadge: View {
     let download: DownloadsModel.Entry
 
@@ -44,8 +51,7 @@ struct DownloadBadge: View {
                 .overlay(RoundedRectangle(cornerRadius: 3)
                     .strokeBorder(download.state == .stuck ? Theme.glowDropped : Theme.border, lineWidth: 1))
                 .padding(5)
-                .accessibilityLabel(download.state == .downloading
-                                    ? "Downloading, \(download.progress?.percent ?? 0) percent" : label)
+                .accessibilityLabel(download.spokenState ?? label)
         }
     }
 }
