@@ -75,7 +75,7 @@ Compact: a 2-column grid of covers on wooden shelves. Tap a cover to push the it
 
 The View menu switches the shelves for a plain list.
 
-Regular: the same, at 4 columns across the whole display. Tapping a cover pushes the item full screen, and Back returns to the same spot. (It was a split view; the shelf got too cramped.)
+Regular: the same, at 6 columns across the whole display. Tapping a cover pushes the item full screen, and Back returns to the same spot. (It was a split view; the shelf got too cramped.)
 
 Each shelf item shows: cover image, title under it, a small status mark (check for completed or watched, play for reading or watching, dot for owned, heart for wishlist, x for dropped), and a favorite heart if favorited. The status also tints the glow around the cover. Keep the glow; it's the one bit of color-coding people use at a glance.
 
@@ -161,4 +161,4 @@ Glow colors on the web: completed and watched are green, reading and watching ar
 ## Open questions for the design pass
 
 1. Does the wooden shelf stay literal (wood texture) or become a glass ledge with a wood tint? Both are defensible.
-2. On the inner display, should the Shelf grid be 4 columns or 6? 4 reads better; 6 shows more.
+2. ~~On the inner display, should the Shelf grid be 4 columns or 6?~~ 6, now that the shelf has the whole display. At 4, only one row fit on screen.

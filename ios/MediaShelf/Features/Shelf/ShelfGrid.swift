@@ -6,10 +6,10 @@
 // ShelfGrid specializes it for collection items (tap to open, infinite
 // scroll, zoom transition). Search uses ShelvedGrid directly.
 //
-// Columns: the inner display uses an even count (4) so the grid splits
-// cleanly across the hinge when iPhone Duo is half open. The outer display
-// has no hinge, so it uses 3. The brief leaves 4 vs 6 on the inner display
-// as an open question; change `regularColumns`.
+// Columns: the inner display uses an even count so the grid splits cleanly
+// across the hinge when iPhone Duo is half open: 6 on the Shelf tab, which
+// has the whole display and should show a lot, and 4 for the shorter shelves
+// on other screens. The outer display has no hinge, so it uses 3.
 //
 // Motion: when a row first appears, the plank slides in from the leading
 // edge and the covers drop onto it one after another. As rows scroll
@@ -28,6 +28,8 @@ struct ShelfGrid: View {
     /// Where each title's download stands, on Up Next.
     var downloads: [UUID: DownloadsModel.Entry] = [:]
 
+    /// The Shelf tab itself, on the inner display.
+    static let fullWidthColumns = 6
     static let regularColumns = 4
     static let compactColumns = 3
 
@@ -36,7 +38,7 @@ struct ShelfGrid: View {
     }
 
     var body: some View {
-        ShelvedGrid(items: items, columns: Self.columns(for: sizeClass)) { item in
+        ShelvedGrid(items: items, columns: sizeClass == .regular ? Self.fullWidthColumns : Self.compactColumns) { item in
             Button { onSelect(item) } label: {
                 ShelfItemView(item: item, download: downloads[item.id])
             }
