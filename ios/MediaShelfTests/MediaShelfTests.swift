@@ -3,6 +3,7 @@
 // parallel with everything else.
 
 import Foundation
+import os
 import Testing
 @testable import MediaShelf
 
@@ -347,5 +348,61 @@ struct ItemEditsTests {
     func customFieldKeys() {
         #expect(CustomFieldsModel.key(for: " Vinyl  Color! ") == "vinyl_color")
         #expect(CustomFieldsModel.key(for: "2nd copy") == nil)
+    }
+}
+
+// MARK: - Home Screen widget
+
+/// Answers like the server's public Turntable routes. The ask is ready on the second look.
+private final class PublicTurntableURLProtocol: URLProtocol {
+    static let looks = OSAllocatedUnfairLock(initialState: 0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let body: String
+        switch (request.httpMethod, url.lastPathComponent) {
+        case ("POST", "ask"): body = #"{"job_id": "job1"}"#
+        case (_, "job1"):
+            let look = Self.looks.withLock { $0 += 1; return $0 }
+            body = #"{"status": "\#(look < 2 ? "pending" : "done")", "picks": []}"#
+        default: body = "{}"
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@MainActor
+struct TurntableWidgetTests {
+    @Test("The public feed decodes, and its links open the right screens")
+    func picksAndLinks() throws {
+        let id = UUID()
+        let json = """
+        {"mood": "Mellow", "created_at": "2026-12-24T20:00:00+00:00", "fallback": false, "message": null, "recent": [],
+         "picks": [{"id": "\(id.uuidString.lowercased())", "title": "Rumours", "artist": "Fleetwood Mac", "year": 1977,
+                    "image_url": "https://i.discogs.com/a.jpg", "last_played_at": null, "reason": "It's been a while."}]}
+        """
+        let pick = try #require(try WidgetPicks.decode(Data(json.utf8)).picks.first)
+        #expect(pick.title == "Rumours")
+        #expect(pick.imageURL?.host() == "i.discogs.com")
+        #expect(AppRouter.link(from: pick.itemLink) == .item(id))
+        #expect(AppRouter.link(from: pick.spinLink) == .turntable(spin: id))
+        #expect(AppRouter.link(from: WidgetLinks.turntable) == .turntable(spin: nil), "A plain tap must not log a play")
+    }
+
+    @Test("Asking for new picks waits until they're ready")
+    func asks() async throws {
+        PublicTurntableURLProtocol.looks.withLock { $0 = 0 }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PublicTurntableURLProtocol.self]
+        let api = WidgetTurntableAPI(base: try #require(URL(string: "https://shelf.test/api/v1/public/now")),
+                                     session: URLSession(configuration: config))
+        #expect(try await api.ask(mood: "Mellow", pollEvery: .milliseconds(5)))
+        #expect(PublicTurntableURLProtocol.looks.withLock { $0 } == 2)
     }
 }

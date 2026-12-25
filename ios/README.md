@@ -17,9 +17,13 @@ open MediaShelf.xcodeproj
 
 The `.xcodeproj` is gitignored. `project.yml` is the source of truth; rerun `xcodegen generate` after adding files or changing settings. Xcode will also pick up new files automatically since the target uses a folder reference.
 
-In Xcode, pick your team under Signing & Capabilities once, then run on your phone or the iPhone Duo simulator.
+Put your Apple team ID in `Team.xcconfig` (gitignored, one line: `DEVELOPMENT_TEAM = ABCDE12345`), then run on your phone or the iPhone Duo simulator. Without that file, pick your team in Xcode under Signing & Capabilities for both the app and the widget, again after every `xcodegen generate`.
 
-### Website links (needs the paid Apple Developer Program)
+### Home Screen widget
+
+`MediaShelfWidget` shows the last Turntable picks in small, medium, and large. Tapping a record opens it in the app, **Spin this** logs a play, and the arrow asks for new picks. It works with free signing because it opens its own app with `mediashelf://` links. It reads the server's public Turntable feed, which needs `PUBLIC_YEAR_USER` on the server, from the address in `MediaShelfServer` in `project.yml`.
+
+### Website links for the Claude widget (needs the paid Apple Developer Program)
 
 The widget's **Spin this** button opens `https://shelf.marchettimedia.com/turntable?spin=<id>`. For that to open the app instead of Safari, the app has to claim the site's links, and Apple only allows that on a paid team. So it's a separate spec, left out of the normal build:
 

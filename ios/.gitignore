@@ -2,6 +2,11 @@
 *.xcodeproj
 *.xcworkspace
 MediaShelf/Info.plist
+MediaShelfWidget/Info.plist
+
+# Your signing team, see Signing.xcconfig
+Team.xcconfig
+
 MediaShelf/MediaShelf.entitlements
 
 # Xcode user state

@@ -6,15 +6,21 @@
 // tab to handle it.
 
 import SwiftUI
+import WidgetKit
 
 struct RootView: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(\.scenePhase) private var scenePhase
     @State private var router = AppRouter()
 
     var body: some View {
         content
             .environment(router)
             .onOpenURL { router.open($0) }
+            // New picks made in the app reach the widget once you leave it.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { WidgetCenter.shared.reloadAllTimelines() }
+            }
             #if DEBUG
             .task {
                 if let link = MockServer.requestedLink { router.open(link) }

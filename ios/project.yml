@@ -11,14 +11,17 @@ options:
   createIntermediateGroups: true
   generateEmptyDirectories: true
 
+# Your signing team, from the gitignored Team.xcconfig. See Signing.xcconfig.
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
     IPHONEOS_DEPLOYMENT_TARGET: "27.0"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
-    # Set this to your Apple Developer team ID once, or pick it in Xcode > Signing.
-    DEVELOPMENT_TEAM: ""
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: complete
 
@@ -28,6 +31,9 @@ targets:
     platform: iOS
     sources:
       - path: MediaShelf
+      - path: Shared
+    dependencies:
+      - target: MediaShelfWidget
     info:
       path: MediaShelf/Info.plist
       properties:
@@ -60,6 +66,31 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rcmarchetti.mediashelf
+        SWIFT_EMIT_LOC_STRINGS: YES
+
+  # The Home Screen widget. It needs no App Group or other capability, so
+  # free signing is enough. See Shared/WidgetTurntable.swift.
+  MediaShelfWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MediaShelfWidget
+      - path: Shared
+      - path: MediaShelf/Core/Design/Theme.swift
+    info:
+      path: MediaShelfWidget/Info.plist
+      properties:
+        CFBundleDisplayName: MediaShelf
+        # Must match the app's, or iOS refuses to install it.
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        # The server whose public Turntable feed the widget shows.
+        MediaShelfServer: https://shelf.marchettimedia.com
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rcmarchetti.mediashelf.widget
         SWIFT_EMIT_LOC_STRINGS: YES
 
   # Swift Testing. Hosted in the app so it can @testable import MediaShelf
