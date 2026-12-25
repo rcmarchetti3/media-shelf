@@ -73,6 +73,8 @@ struct CoverThumbnail: View {
 }
 
 /// Title and one line of detail over a dark fade, for the bottom of a cover.
+/// The title gets two lines: records are "Artist - Album", and one line on a
+/// small cover cut off the album.
 struct CoverCaption<Detail: View>: View {
     let title: String
     @ViewBuilder let detail: Detail
@@ -82,6 +84,7 @@ struct CoverCaption<Detail: View>: View {
             Text(title)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Theme.coverTitle)
+                .lineLimit(2)
                 .shadow(color: Theme.coverFade, radius: 2, y: 1)
             HStack(spacing: 3) { detail }
                 .font(.system(size: 9))
@@ -93,7 +96,12 @@ struct CoverCaption<Detail: View>: View {
         .padding(.horizontal, 6)
         .padding(.bottom, 6)
         .padding(.top, 26)
-        .background(LinearGradient(colors: [.clear, Theme.coverFade], startPoint: .top, endPoint: .bottom))
+        // Dark enough by the first line of a two-line title.
+        .background(LinearGradient(
+            stops: [.init(color: .clear, location: 0),
+                    .init(color: Theme.coverFade.opacity(0.75), location: 0.4),
+                    .init(color: Theme.coverFade, location: 1)],
+            startPoint: .top, endPoint: .bottom))
     }
 }
 
