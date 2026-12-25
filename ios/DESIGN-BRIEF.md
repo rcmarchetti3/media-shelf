@@ -75,7 +75,7 @@ Compact: a 2-column grid of covers on wooden shelves. Tap a cover to push the it
 
 The View menu switches the shelves for a plain list.
 
-Regular: `NavigationSplitView`. The grid on the left at 4 columns, the selected item's detail on the right. Nothing is pushed; it's side by side.
+Regular: the same, at 4 columns across the whole display. Tapping a cover pushes the item full screen, and Back returns to the same spot. (It was a split view; the shelf got too cramped.)
 
 Each shelf item shows: cover image, title under it, a small status mark (check for completed or watched, play for reading or watching, dot for owned, heart for wishlist, x for dropped), and a favorite heart if favorited. The status also tints the glow around the cover. Keep the glow; it's the one bit of color-coding people use at a glance.
 
@@ -99,7 +99,7 @@ Data: a media type picker, then results from Discogs, TMDB, or Google Books. Eac
 
 Compact: results as a list with thumbnails. The media type picker is a segmented control or a menu above the results.
 
-Regular: results on the left, a preview of the selected result on the right (cover large, metadata, Add button). Same split pattern as Shelf.
+Regular: results on the left, a preview of the selected result on the right (cover large, metadata, Add button).
 
 ### 6. Settings
 

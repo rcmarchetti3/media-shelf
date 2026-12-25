@@ -1,9 +1,10 @@
 // ShelfView.swift
 // The Shelf tab. Replaces frontend/src/pages/CollectionPage.tsx.
 //
-// This is the screen that changes most between displays:
-//   compact (outer display): NavigationStack, tap a cover to push the detail
-//   regular (inner display): NavigationSplitView, grid left, detail right
+// The shelf always gets the whole screen, on both displays, and an item opens
+// over it on a screen of its own. Shelf and item side by side left the inner
+// display too cramped for either. Going back returns to the same spot, and
+// folding or unfolding the phone keeps the item open.
 //
 // A switch at the top flips between Collection and Up Next, which are two
 // pages on the web. Movies, TV Shows, and Documentaries open with a Coming
@@ -17,37 +18,29 @@
 import SwiftUI
 
 struct ShelfView: View {
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @State private var model = ShelfModel()
     @AppStorage("shelf.showsList") private var showsList = false
     @State private var comingSoon = ComingSoonModel()
     @Environment(DownloadsModel.self) private var downloads
-    @State private var selectedID: UUID?
     @State private var path: [UUID] = []
     @State private var handledRequestID: UUID?
     @Namespace private var coverZoom
 
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                splitLayout
-            } else {
-                stackLayout
+        stack
+            .task {
+                // Applying a filter already kicks off a load; don't start a second.
+                if !applyPendingRequest() {
+                    await model.loadIfEmpty()
+                }
             }
-        }
-        .task {
-            // Applying a filter already kicks off a load; don't start a second.
-            if !applyPendingRequest() {
-                await model.loadIfEmpty()
+            .onChange(of: router.shelfRequest?.id) { _ = applyPendingRequest() }
+            .task(id: model.upcomingType) {
+                if let type = model.upcomingType { await comingSoon.show(type) }
             }
-        }
-        .onChange(of: router.shelfRequest?.id) { _ = applyPendingRequest() }
-        .task(id: model.upcomingType) {
-            if let type = model.upcomingType { await comingSoon.show(type) }
-        }
-        .task(id: downloadIDs) { await downloads.watch(downloadIDs) }
+            .task(id: downloadIDs) { await downloads.watch(downloadIDs) }
     }
 
     /// The titles whose download state goes on their cover. Only admins may ask.
@@ -57,7 +50,7 @@ struct ShelfView: View {
     }
 
     private func open(_ id: UUID) {
-        if sizeClass == .regular { selectedID = id } else { path.append(id) }
+        path.append(id)
     }
 
     /// A plaque on Home asked for this tab with a filter. Apply it once, and
@@ -70,11 +63,9 @@ struct ShelfView: View {
         // A link to one item opens it over whatever the shelf was showing.
         if let itemID = request.itemID {
             path = [itemID]
-            selectedID = itemID
             return false
         }
         path.removeAll()
-        selectedID = nil
         model.favoritesOnly = false
         model.searchText = ""
         // Each of these reloads when it changes. When neither does, reload by hand.
@@ -85,35 +76,10 @@ struct ShelfView: View {
         return true
     }
 
-    // MARK: Inner display
-
-    private var splitLayout: some View {
-        NavigationSplitView {
-            grid(zoom: nil)
-                .navigationTitle(title)
-                .toolbar { filterToolbar }
-        } detail: {
-            if let selectedID {
-                ItemDetailView(itemID: selectedID, onChange: model.replace, onDelete: { id in
-                    model.remove(id: id)
-                    self.selectedID = nil
-                })
-                .id(selectedID)
-            } else {
-                ContentUnavailableView("Pick something off the shelf", systemImage: "books.vertical")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .shelfBackground()
-            }
-        }
-        .navigationSplitViewStyle(.balanced)
-    }
-
-    // MARK: Outer display and regular iPhones
-
     /// Tapping a cover zooms it up into the detail screen.
-    private var stackLayout: some View {
+    private var stack: some View {
         NavigationStack(path: $path) {
-            grid(zoom: coverZoom)
+            grid
                 .navigationTitle(title)
                 .toolbar { filterToolbar }
                 .navigationDestination(for: UUID.self) { id in
@@ -146,7 +112,7 @@ struct ShelfView: View {
         return line
     }
 
-    private func grid(zoom: Namespace.ID?) -> some View {
+    private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Section", selection: $model.section) {
@@ -181,7 +147,7 @@ struct ShelfView: View {
             } else {
                 ShelfGrid(items: model.items, onSelect: { open($0.id) },
                           onReachEnd: model.loadMoreIfNeeded(current:),
-                          zoomNamespace: zoom, downloads: shownDownloads)
+                          zoomNamespace: coverZoom, downloads: shownDownloads)
             }
 
             if model.isLoading {
