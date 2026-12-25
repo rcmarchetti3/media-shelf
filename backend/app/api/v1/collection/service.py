@@ -12,20 +12,26 @@ from app.services.vinyl_year import apply_original_year, fetch_original_year, ne
 from app.services.year import apply_finish_transition
 
 
+async def find_duplicate(
+    db: AsyncSession, user_id: uuid.UUID, data: CollectionItemCreate
+) -> CollectionItem | None:
+    """The item this add would repeat (only knowable when external_id is provided)."""
+    if not data.external_id:
+        return None
+    existing = await db.execute(
+        select(CollectionItem).where(
+            CollectionItem.user_id == user_id,
+            CollectionItem.media_type == data.media_type,
+            CollectionItem.external_id == data.external_id,
+        )
+    )
+    return existing.scalar_one_or_none()
+
+
 async def create_item(
     db: AsyncSession, user_id: uuid.UUID, data: CollectionItemCreate
 ) -> CollectionItem:
-    # Check for duplicates (only when external_id is provided)
-    if data.external_id:
-        existing = await db.execute(
-            select(CollectionItem).where(
-                CollectionItem.user_id == user_id,
-                CollectionItem.media_type == data.media_type,
-                CollectionItem.external_id == data.external_id,
-            )
-        )
-        if existing.scalar_one_or_none():
-            return None  # Caller handles the 409
+    """Add an item. Callers check find_duplicate first."""
 
     metadata = dict(data.metadata or {})
     # Search results carry only genre ids; fetch the names (best effort)

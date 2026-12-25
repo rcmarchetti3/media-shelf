@@ -1,6 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -15,7 +16,15 @@ from app.schemas.collection import (
     CollectionStatsResponse,
 )
 
-from .service import create_item, delete_item, get_item, get_items, get_stats, update_item
+from .service import (
+    create_item,
+    delete_item,
+    find_duplicate,
+    get_item,
+    get_items,
+    get_stats,
+    update_item,
+)
 
 router = APIRouter()
 
@@ -26,13 +35,18 @@ async def add_to_collection(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    item = await create_item(db, current_user.id, data)
-    if item is None:
-        raise HTTPException(
+    existing = await find_duplicate(db, current_user.id, data)
+    if existing:
+        # Say which item, so the app can open it: want-list items aren't on the Collection page
+        return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Item already in your collection",
+            content={
+                "detail": "Item already in your collection",
+                "item_id": str(existing.id),
+                "status": existing.status,
+            },
         )
-    return item
+    return await create_item(db, current_user.id, data)
 
 
 @router.get("/", response_model=CollectionListResponse)
