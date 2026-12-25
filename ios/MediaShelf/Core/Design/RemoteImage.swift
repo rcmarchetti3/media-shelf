@@ -55,9 +55,13 @@ actor ImageLoader {
     private nonisolated(unsafe) let cache = NSCache<NSURL, UIImage>()
     private var inFlight: [URL: Task<UIImage, Error>] = [:]
     private let session: URLSession
+    /// Waits before each new try. One dropped request shouldn't leave a
+    /// letter where the cover goes.
+    private let retryDelays: [Duration]
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = .shared, retryDelays: [Duration] = [.seconds(1), .seconds(3)]) {
         self.session = session
+        self.retryDelays = retryDelays
         cache.countLimit = 300
     }
 
@@ -81,8 +85,8 @@ actor ImageLoader {
         if let hit = cache.object(forKey: url as NSURL) { return hit }
         if let running = inFlight[url] { return try await running.value }
 
-        let task = Task<UIImage, Error> { [session] in
-            let (data, _) = try await session.data(from: Self.secured(url))
+        let task = Task<UIImage, Error> { [session, retryDelays] in
+            let data = try await Self.fetch(Self.secured(url), session: session, retryDelays: retryDelays)
             guard let image = UIImage(data: data) else { throw LoadError.notAnImage }
             return image
         }
@@ -92,6 +96,30 @@ actor ImageLoader {
         let image = try await task.value
         cache.setObject(image, forKey: url as NSURL)
         return image
+    }
+
+    /// Tries again after a dropped connection or a busy server. Anything else,
+    /// like a cover that's gone, fails right away.
+    private static func fetch(_ url: URL, session: URLSession, retryDelays: [Duration]) async throws -> Data {
+        for delay in retryDelays {
+            do {
+                let (data, response) = try await session.data(from: url)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                if status != 429, status < 500 { return data }
+            } catch let error as URLError where isTemporary(error) {
+                // Wait below, then go round again.
+            }
+            try await Task.sleep(for: delay)
+        }
+        return try await session.data(from: url).0
+    }
+
+    private static func isTemporary(_ error: URLError) -> Bool {
+        switch error.code {
+        case .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost,
+             .cannotFindHost, .dnsLookupFailed, .dataNotAllowed: true
+        default: false
+        }
     }
 
     func removeAll() {

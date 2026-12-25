@@ -42,6 +42,28 @@ private final class OfflineURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+/// Drops the first request, says it's busy on the second, then sends a cover.
+private final class FlakyCoverURLProtocol: URLProtocol {
+    static let requests = OSAllocatedUnfairLock(initialState: 0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let count = Self.requests.withLock { $0 += 1; return $0 }
+        guard count > 1, let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: count == 2 ? 503 : 200,
+                                             httpVersion: "HTTP/1.1", headerFields: nil)
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if count > 2 { client?.urlProtocol(self, didLoad: MockCovers.png(named: url.path())) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 /// Says the access token expired, then drops the connection on the refresh.
 private final class RefreshFailsURLProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -217,6 +239,18 @@ struct APIClientAgainstMock {
     func securesCovers(address: String, expected: String) throws {
         let url = try #require(URL(string: address))
         #expect(ImageLoader.secured(url).absoluteString == expected)
+    }
+
+    @Test("A cover that fails to download is tried again")
+    func retriesCovers() async throws {
+        FlakyCoverURLProtocol.requests.withLock { $0 = 0 }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FlakyCoverURLProtocol.self]
+        let loader = ImageLoader(session: URLSession(configuration: config),
+                                 retryDelays: [.milliseconds(1), .milliseconds(1)])
+        let url = try #require(URL(string: "https://covers.test/a.png"))
+        #expect(try await loader.load(url).size.width > 0)
+        #expect(FlakyCoverURLProtocol.requests.withLock { $0 } == 3)
     }
 
     @Test("ImageLoader fetches a mock cover, caches it, and shares in-flight loads")
