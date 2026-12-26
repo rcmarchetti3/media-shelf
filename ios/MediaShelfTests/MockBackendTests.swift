@@ -705,6 +705,29 @@ struct PicksOnThePhone {
         #expect(lines.allSatisfy { shown.contains($0 + "\n") || shown.hasSuffix($0) })
     }
 
+    @Test("A list line copied into the reason is taken off")
+    func copiedReason() {
+        let line = "Curtis Mayfield - Super Fly (1972) · Funk · never played"
+        #expect(PhonePicker.cleaned("\(line) — a vibrant, overlooked groove.", line: line) == "A vibrant, overlooked groove.")
+        #expect(PhonePicker.cleaned(line, line: line).isEmpty)
+        #expect(PhonePicker.cleaned("Super Fly · Funk · never played", line: line).isEmpty)
+        #expect(PhonePicker.cleaned("Loved: Dune", line: line).isEmpty)
+        #expect(PhonePicker.cleaned("*Warm* and loose.", line: line) == "Warm and loose.")
+    }
+
+    @Test("A named title matches the release nearest its year, and a wrong year still finds it")
+    func matching() {
+        let results = ["1984", "2021"].map {
+            SearchResult(externalId: $0, title: "Dune", subtitle: nil, imageUrl: nil, mediaType: "movie", year: $0, metadata: [:])
+        }
+        func match(_ title: String, _ year: Int) -> String? {
+            PhoneCatalog.match(.init(title: title, creator: "", year: year), in: results, type: .movie)?.externalId
+        }
+        #expect(match("Dune", 2021) == "2021")
+        #expect(match("Dune", 2003) == "1984")
+        #expect(match("Dune Messiah", 2021) == nil)
+    }
+
     @Test("The taste summary covers the whole library and stays in its limit")
     func taste() {
         let library = Library(items: MockFixtures.items)

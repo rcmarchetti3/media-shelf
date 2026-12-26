@@ -26,7 +26,7 @@ enum PhonePicker {
         _ amount: PhoneModel.Amount, from lines: [String], question: String, instructions: String,
         using model: PhoneModel
     ) async throws -> [Choice] {
-        let room = max(500, model.promptLimit - instructions.count - question.count - 100)
+        let room = max(500, model.promptLimit - instructions.count - question.count - 150)
         // Shuffled, because small models favour the top of a list.
         let order = fitting(lines, Array(lines.indices), room: room * maxParts).shuffled()
         var finalists = order
@@ -51,12 +51,13 @@ enum PhonePicker {
             finalists = fitting(lines, shortlisted.shuffled(), room: room)
         }
 
-        let picks = try await model.pick(instructions, prompt(question, lines: lines, order: finalists), amount)
+        let picks = try await model.pick(
+            instructions + " Don't repeat the line from the list in the reason.", prompt(question, lines: lines, order: finalists), amount)
         var seen = Set<Int>()
         let choices = picks.compactMap { pick -> Choice? in
             guard finalists.indices.contains(pick.number - 1) else { return nil }
             let index = finalists[pick.number - 1]
-            return seen.insert(index).inserted ? Choice(index: index, reason: cleaned(pick.reason)) : nil
+            return seen.insert(index).inserted ? Choice(index: index, reason: cleaned(pick.reason, line: lines[index])) : nil
         }
         guard !choices.isEmpty else { throw PhoneModel.Failure.nothingFit }
         return choices
@@ -95,10 +96,16 @@ enum PhonePicker {
         return parts
     }
 
-    /// Plain text; empty if the model copied a line of the library summary
-    /// instead of writing a sentence.
-    static func cleaned(_ reason: String) -> String {
-        let text = reason.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Plain text, without the list line the model sometimes copies in front.
+    /// Empty if it only copied, from the list or the library summary.
+    static func cleaned(_ reason: String, line: String) -> String {
+        var text = reason.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix(line) {
+            text = String(text.dropFirst(line.count).drop { !$0.isLetter && !$0.isNumber })
+            text = text.prefix(1).uppercased() + text.dropFirst()
+        } else if text.contains(" · ") {
+            return ""  // only list lines have these
+        }
         return Library.summaryLabels.contains { text.hasPrefix($0 + ":") } ? "" : text
     }
 

@@ -95,9 +95,12 @@ struct GeneratedTitles {
 extension PhoneModel {
     /// Tokens kept free for the answer and its format.
     private static let answerTokens = 1_100
-    /// Apple says three to four characters a token in English; names and
-    /// numbers run short.
-    private static let charactersPerToken = 3
+    /// Apple says three to four characters a token in English, but a list of
+    /// records measured 2.9: names and numbers run short.
+    private static let charactersPerToken = 2.7
+    /// Newer phones have room for more, but shorter questions got quicker
+    /// answers and better reasons.
+    private static let longestPrompt = 9_000
 
     /// Nil when this phone can't run the model, Apple Intelligence is off, or
     /// it's still downloading. Always nil under tests and the mock server.
@@ -108,7 +111,7 @@ extension PhoneModel {
         guard SystemLanguageModel.default.isAvailable else { return nil }
         let room = max(1_000, SystemLanguageModel.default.contextSize - answerTokens)
         return PhoneModel(
-            promptLimit: room * charactersPerToken,
+            promptLimit: min(longestPrompt, Int(Double(room) * charactersPerToken)),
             pick: { instructions, prompt, amount in
                 // A new session each time: an old one keeps its history, which
                 // would use up the room.

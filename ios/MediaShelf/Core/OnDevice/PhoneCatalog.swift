@@ -114,21 +114,22 @@ struct PhoneCatalog: Sendable {
     }
 
     /// The result that is the named title: the same title, and for film and
-    /// TV within a year of it. Discogs calls records "Artist - Title", and
+    /// TV the one from about that year if there are several. The model often
+    /// gets years wrong, so a different year alone doesn't rule one out. Discogs calls records "Artist - Title", and
     /// books carry subtitles, so there the title only has to be in it.
     static func match(_ named: PhoneModel.Named, in results: [SearchResult], type: MediaType) -> SearchResult? {
         let wanted = normalized(named.title)
         guard !wanted.isEmpty else { return nil }
-        return results.prefix(5).first { result in
-            let title = normalized(result.title)
-            switch type {
-            case .movie, .show, .documentary:
-                guard title == wanted else { return false }
-                guard let year = named.year, let released = result.year.flatMap({ Int($0.prefix(4)) }) else { return true }
+        let top = results.prefix(5)
+        switch type {
+        case .movie, .show, .documentary:
+            let same = top.filter { normalized($0.title) == wanted }
+            return same.first { result in
+                guard let year = named.year, let released = result.year.flatMap({ Int($0.prefix(4)) }) else { return false }
                 return abs(year - released) <= 1
-            case .vinyl, .book, .audiobook, .game:
-                return " \(title) ".contains(" \(wanted) ")
-            }
+            } ?? same.first
+        case .vinyl, .book, .audiobook, .game:
+            return top.first { " \(normalized($0.title)) ".contains(" \(wanted) ") }
         }
     }
 
