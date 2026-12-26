@@ -39,7 +39,7 @@ enum PhonePicker {
                     let picks = try await model.shortlist(
                         instructions + " This is one part of a longer list. Give the numbers of the lines that fit best.",
                         prompt(question, lines: lines, order: part))
-                    shortlisted += matched(picks, in: part, lines: lines).map(\.index)
+                    shortlisted += matched(picks, in: part, lines: lines).map { $0.index }
                 } catch where !error.isCancellation {
                     // The model can turn a part down over a single title.
                     // The others still count.
@@ -68,7 +68,7 @@ enum PhonePicker {
         let order = fitting(lines, Array(lines.indices).shuffled(),
                             room: max(500, model.promptLimit - instructions.count - question.count - 150))
         let picks = try await model.shortlist(instructions, prompt(question, lines: lines, order: order))
-        return matched(picks, in: order, lines: lines).map(\.index)
+        return matched(picks, in: order, lines: lines).map { $0.index }
     }
 
     private static func prompt(_ question: String, lines: [String], order: [Int]) -> String {
