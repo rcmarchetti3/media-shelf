@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
-from app.services.plays import owned_clause
+from app.services.plays import apply_shelved_transition, owned_clause
 from app.services.tmdb_genres import fetch_genres, needs_genres
 from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
@@ -114,7 +114,11 @@ async def get_items(
         count_query = count_query.where(CollectionItem.title.ilike(f"%{q}%"))
 
     # Sorting
-    sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
+    if sort_by == "added_at":
+        # Newest on this shelf: the day it left Up Next, if it was ever there
+        sort_column = func.coalesce(CollectionItem.shelved_at, CollectionItem.added_at)
+    else:
+        sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
     if sort_order == "asc":
         query = query.order_by(sort_column.asc())
     else:
@@ -162,6 +166,7 @@ async def update_item(
     apply_finish_transition(
         item, old_status, explicit="finished_at" in update_data, now=datetime.now(UTC)
     )
+    apply_shelved_transition(item, old_status)
 
     await db.commit()
     await db.refresh(item)

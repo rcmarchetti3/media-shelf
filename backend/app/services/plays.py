@@ -29,6 +29,15 @@ def suggestable(item: CollectionItem) -> bool:
     return item.status != LETTING_GO
 
 
+def apply_shelved_transition(item: CollectionItem, old_status: str | None) -> None:
+    """Stamp the item when it leaves Up Next, so it lands at the front of the shelf."""
+    if item.status in WANT_STATUSES:
+        item.shelved_at = None
+    elif old_status in WANT_STATUSES:
+        # The database clock, like added_at, so the two sort together
+        item.shelved_at = func.now()
+
+
 def owned_clause():
     """Items the user has, not ones they want: no status, or any non-want status."""
     return or_(CollectionItem.status.is_(None), CollectionItem.status.not_in(WANT_STATUSES))

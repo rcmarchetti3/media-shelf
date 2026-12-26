@@ -42,6 +42,8 @@ class CollectionItem(Base):
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
+    # When it left Up Next for the collection; null if it never did, or is on Up Next now
+    shelved_at: Mapped[datetime | None] = mapped_column(nullable=True)
     # When it was finished (or dropped); also marks import-day items picked for a year
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
