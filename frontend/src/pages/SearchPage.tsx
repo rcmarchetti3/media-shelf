@@ -25,7 +25,7 @@ import { toast } from "sonner";
 import type { SearchResult, SearchResponse, MediaType } from "@/lib/types";
 import { getStatusesForType, getDefaultStatusForType, WANT_STATUSES } from "@/lib/statuses";
 import { useKidsShelf } from "@/hooks/useKidsShelf";
-import { addForKids, describeAdded, KIDS_TYPES } from "@/lib/kids";
+import { addForKids, describeAdded, KIDS_TYPES, possessive } from "@/lib/kids";
 import { RawgCredit } from "@/components/RawgCredit";
 
 const MEDIA_TABS: { value: MediaType; label: string }[] = [
@@ -59,13 +59,13 @@ export function SearchPage() {
   const kids = useKidsShelf();
   if (searchParams.get("for") !== "kids") return <Search key="own" />;
   if (!kids) return null;
-  return kids.enabled ? <Search key="kids" forKids /> : <Navigate to="/search" replace />;
+  return kids.enabled ? <Search key="kids" kidsName={kids.name} /> : <Navigate to="/search" replace />;
 }
 
-function Search({ forKids = false }: { forKids?: boolean }) {
+function Search({ kidsName }: { kidsName?: string }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const tabs = forKids ? KIDS_TYPES : MEDIA_TABS;
+  const tabs = kidsName ? KIDS_TYPES : MEDIA_TABS;
   const requestedTab = toSearchTab(searchParams.get("type") ?? "vinyl");
   const initialTab = tabs.some((t) => t.value === requestedTab) ? requestedTab : tabs[0].value;
   const [query, setQuery] = useState("");
@@ -162,13 +162,13 @@ function Search({ forKids = false }: { forKids?: boolean }) {
     }
   };
 
-  const handleAddForKids = async () => {
+  const handleAddForKids = async (name: string) => {
     if (!selected) return;
     setIsAdding(true);
     try {
       const added = await addForKids(selected, tab);
       if (added.error) toast.error(`Added, but the download didn't start: ${added.error}`);
-      else toast.success(describeAdded(added));
+      else toast.success(describeAdded(added, name));
       setSelected(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add item");
@@ -180,17 +180,17 @@ function Search({ forKids = false }: { forKids?: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{forKids ? "Add for the kids" : "Search"}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{kidsName ? `Add for ${kidsName}` : "Search"}</h1>
         <p className="text-muted-foreground">
-          {forKids
-            ? "Shows and movies start downloading to the kids' Plex library when you add them."
+          {kidsName
+            ? `Shows and movies start downloading to ${possessive(kidsName)} Plex library when you add them.`
             : "Find media to add to your collection."}
         </p>
       </div>
 
       <div className="max-w-md">
         <Input
-          placeholder={forKids ? "Search for a title..." : "Search for titles, artists, authors..."}
+          placeholder={kidsName ? "Search for a title..." : "Search for titles, artists, authors..."}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -315,7 +315,7 @@ function Search({ forKids = false }: { forKids?: boolean }) {
                   )}
                 </div>
               </div>
-              {!forKids && <div className="grid grid-cols-2 gap-4 pt-2">
+              {!kidsName && <div className="grid grid-cols-2 gap-4 pt-2">
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <Select
@@ -364,15 +364,15 @@ function Search({ forKids = false }: { forKids?: boolean }) {
               </div>}
               <Button
                 className="w-full"
-                onClick={() => (forKids ? handleAddForKids() : handleAdd())}
+                onClick={() => (kidsName ? handleAddForKids(kidsName) : handleAdd())}
                 disabled={isAdding}
               >
                 {isAdding
                   ? "Adding..."
-                  : !forKids
+                  : !kidsName
                     ? "Add to Collection"
                     : tab === "book"
-                      ? "Add to the Kids shelf"
+                      ? `Add to ${possessive(kidsName)} shelf`
                       : "Add and download"}
               </Button>
             </>

@@ -18,11 +18,11 @@ export const topNavItems: NavItem[] = [
   { path: "/recommendations", label: "For You", icon: "Sparkles" },
 ];
 
-/** The main links, with Kids after Up Next when it's set up. */
-export function withKids(items: NavItem[], enabled: boolean | undefined): NavItem[] {
-  if (!enabled) return items;
+/** The main links, with the child's section after Up Next when there is one. */
+export function withKids(items: NavItem[], kidsName: string | undefined): NavItem[] {
+  if (!kidsName) return items;
   const at = items.findIndex((i) => i.path === "/up-next") + 1;
-  return [...items.slice(0, at), { path: "/kids", label: "Kids", icon: "Balloon" }, ...items.slice(at)];
+  return [...items.slice(0, at), { path: "/kids", label: kidsName, icon: "Balloon" }, ...items.slice(at)];
 }
 
 export const collectionNavItems: CollectionNavItem[] = [

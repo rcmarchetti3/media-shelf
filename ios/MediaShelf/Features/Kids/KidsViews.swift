@@ -17,7 +17,7 @@ struct KidsShelfView: View {
     var body: some View {
         let items = model.shown(matching: searchText)
         VStack(alignment: .leading, spacing: 14) {
-            SecondaryText("Shows and movies you add here download to the kids’ Plex library.")
+            SecondaryText("Shows and movies you add here download to \(model.possessive) Plex library.")
                 .padding(.horizontal)
             typeChips
         }
@@ -62,7 +62,7 @@ struct KidsShelfView: View {
             ContentUnavailableView {
                 Label("Nothing here yet", systemImage: "balloon")
             } actions: {
-                Button("Find something for the kids", action: onAdd)
+                Button("Find something for \(model.name)", action: onAdd)
             }
         }
     }
@@ -173,7 +173,7 @@ struct KidsSearchView: View {
             .overlay { placeholder }
             .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search \(search.mediaType.label.lowercased())")
-            .navigationTitle("Add for the kids")
+            .navigationTitle("Add for \(model.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -241,7 +241,7 @@ private struct KidsResultView: View {
                         isAdding = false
                     }
                 } label: {
-                    Label(isAdded ? "On the Kids shelf" : mediaType.isDownloadable ? "Add and download" : "Add to shelf",
+                    Label(isAdded ? "On \(model.possessive) shelf" : mediaType.isDownloadable ? "Add and download" : "Add to shelf",
                           systemImage: isAdded ? "checkmark" : mediaType.isDownloadable ? "arrow.down.circle" : "plus")
                         .font(.headline)
                         .frame(maxWidth: 240)

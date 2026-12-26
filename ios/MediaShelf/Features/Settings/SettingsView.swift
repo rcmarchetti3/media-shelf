@@ -8,6 +8,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(KidsModel.self) private var kids
     @Environment(\.dismiss) private var dismiss
 
     @State private var displayName = ""
@@ -16,6 +17,7 @@ struct SettingsView: View {
     @State private var users: [UserListItem] = []
     @State private var message: String?
     @State private var isSaving = false
+    @State private var kidsName = ""
 
     private let api = APIClient.shared
 
@@ -70,6 +72,18 @@ struct SettingsView: View {
                     .shelfRow()
                 }
 
+                if kids.isEnabled {
+                    Section("Kids section") {
+                        TextField("Name of your kid or kids", text: $kidsName)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("settings.kidsName")
+                        Button("Save name", systemImage: "checkmark") { Task { await saveKidsName() } }
+                            .disabled(isSaving || kidsName.trimmingCharacters(in: .whitespaces) == kids.name)
+                            .accessibilityIdentifier("settings.saveKidsName")
+                    }
+                    .shelfRow()
+                }
+
                 if let message {
                     Section { Text(message).foregroundStyle(Theme.mutedForeground) }
                         .shelfRow()
@@ -116,9 +130,23 @@ struct SettingsView: View {
         if let user = auth.user {
             displayName = user.displayName
             email = user.email
+            await kids.loadShelf(isAdmin: user.isAdmin)
+            kidsName = kids.name
             if user.isAdmin {
                 users = (try? await api.listUsers()) ?? []
             }
+        }
+    }
+
+    private func saveKidsName() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await kids.rename(to: kidsName)
+            kidsName = kids.name
+            message = "Name saved."
+        } catch {
+            message = error.localizedDescription
         }
     }
 

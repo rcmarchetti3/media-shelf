@@ -12,7 +12,7 @@ export function ShelfSections({ value }: { value: ShelfSection }) {
     { value: "collection", label: "Collection" },
     { value: "up-next", label: "Up Next" },
   ];
-  if (kids?.enabled) options.push({ value: "kids", label: "Kids" });
+  if (kids?.enabled) options.push({ value: "kids", label: kids.name });
 
   return (
     <Segmented label="Section" value={value} options={options} onChange={(next) => navigate(`/${next}`)} />

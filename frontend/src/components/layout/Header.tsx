@@ -70,7 +70,7 @@ export function Header() {
               </SheetTitle>
             </SheetHeader>
             <nav className="px-3 space-y-1">
-              {withKids(topNavItems, kids?.enabled).map((item) => {
+              {withKids(topNavItems, kids?.name).map((item) => {
                 const isActive =
                   item.path === "/"
                     ? location.pathname === "/"

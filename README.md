@@ -154,6 +154,8 @@ KIDS_TV_FOLDER=kids-tv        # a root folder in Sonarr: its name, or its full p
 KIDS_MOVIE_FOLDER=kids-movies # the same in Radarr
 ```
 
+You can name it after your kid or kids in Settings → Admin (in the iPhone app, Settings → Kids section). The name is saved to your account, and `KIDS_SHELF_NAME` sets the starting one.
+
 It needs the Seerr settings above, plus `SONARR_URL`, `SONARR_API_KEY`, `RADARR_URL` and `RADARR_API_KEY`. Sonarr and Radarr keep each title in one folder, so something already in your main library is marked *In main library* and isn't downloaded again. If the kids' folder can't be found, nothing is requested. Removing a title from the shelf leaves its files alone.
 
 ### Fixing stuck downloads (optional)

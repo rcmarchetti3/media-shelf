@@ -3,7 +3,8 @@
 // shows added here go to the child's own Plex library by themselves.
 // Replaces frontend/src/lib/kids.ts and the state in KidsPage.tsx.
 //
-// The server decides whether there is one, and only tells admins.
+// The server decides whether there is one and whose name it carries, and only
+// tells admins.
 
 import Foundation
 import Observation
@@ -36,6 +37,9 @@ final class KidsModel {
     }
 
     var isEnabled: Bool { shelf?.enabled == true }
+    var name: String { shelf?.name ?? "" }
+    /// "Sam’s", or "Kids’" for the name it has until the server gives it another.
+    var possessive: String { name == "Kids" ? "Kids’" : "\(name)’s" }
 
     func shown(matching search: String) -> [KidsItem] {
         let search = search.trimmingCharacters(in: .whitespaces)
@@ -53,6 +57,11 @@ final class KidsModel {
     func loadShelf(isAdmin: Bool) async {
         guard isAdmin, shelf == nil else { return }
         shelf = try? await api.kidsShelf()
+    }
+
+    /// Changes what you call the section, here and on the web.
+    func rename(to name: String) async throws {
+        shelf = try await api.renameKidsShelf(name.trimmingCharacters(in: .whitespaces))
     }
 
     func load() async {
@@ -110,10 +119,10 @@ final class KidsModel {
         let title = added.item.title
         if let error = added.error { return "Added, but the download didn’t start: \(error)" }
         return switch added.state {
-        case .requested: "Downloading “\(title)” for the kids"
-        case .available: "Added. “\(title)” is already in the kids’ library"
+        case .requested: "Downloading “\(title)” for \(name)"
+        case .available: "Added. “\(title)” is already in \(possessive) library"
         case .elsewhere: "Added. “\(title)” is already in the main library, so it wasn’t downloaded again"
-        default: "Added “\(title)” to the Kids shelf"
+        default: "Added “\(title)” to \(possessive) shelf"
         }
     }
 
@@ -123,7 +132,7 @@ final class KidsModel {
             try await api.removeForKids(item.id)
             items.removeAll { $0.id == item.id }
             entries[item.id] = nil
-            notices.say("Took “\(item.title)” off the Kids shelf")
+            notices.say("Took “\(item.title)” off \(possessive) shelf")
             return true
         } catch {
             requestErrors[item.id] = error.localizedDescription

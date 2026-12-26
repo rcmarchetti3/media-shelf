@@ -49,6 +49,12 @@ class KidsItemResponse(BaseModel):
 
 class KidsShelfResponse(BaseModel):
     enabled: bool
+    name: str = ""
+
+
+class KidsName(BaseModel):
+    # Blank goes back to the default
+    name: str = Field(max_length=30)
 
 
 class KidsAddResponse(BaseModel):
@@ -74,8 +80,20 @@ async def _item(db: AsyncSession, item_id: uuid.UUID) -> KidsItem:
 
 @router.get("/", response_model=KidsShelfResponse)
 async def kids_shelf(current_user: User = Depends(get_current_user)):
-    """Whether to show the section. Anyone may ask; only admins get it."""
-    return KidsShelfResponse(enabled=current_user.role == "admin" and kids.shelf_enabled())
+    """Whether to show the section, and what to call it. Anyone may ask; admins get it."""
+    if current_user.role != "admin" or not kids.shelf_enabled():
+        return KidsShelfResponse(enabled=False)
+    return KidsShelfResponse(enabled=True, name=kids.shelf_name(current_user.preferences))
+
+
+@router.put("/name", response_model=KidsShelfResponse)
+async def rename_shelf(
+    data: KidsName, db: AsyncSession = Depends(get_db), current_user: User = Depends(require_kids_shelf)
+):
+    # A new dict, not an in-place edit: SQLAlchemy only notices JSONB reassignment
+    current_user.preferences = {**(current_user.preferences or {}), kids.PREF_KEY: data.name.strip()}
+    await db.commit()
+    return KidsShelfResponse(enabled=True, name=kids.shelf_name(current_user.preferences))
 
 
 @router.get("/items", response_model=list[KidsItemResponse])
@@ -106,7 +124,7 @@ async def add_item(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="Already on the Kids shelf")
+        raise HTTPException(status_code=409, detail="Already on this shelf")
     await db.refresh(item)
 
     response = KidsAddResponse(item=KidsItemResponse.model_validate(item))

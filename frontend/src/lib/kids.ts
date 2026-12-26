@@ -2,8 +2,8 @@ import { apiFetch } from "./api";
 import type { DownloadState, DownloadStatus } from "./downloads";
 import type { MediaType, SearchResult } from "./types";
 
-/** The Kids section, on when the server has folders set for it. */
-export type KidsShelf = { enabled: boolean };
+/** The child's own section, named in the server's settings. */
+export type KidsShelf = { enabled: boolean; name: string };
 
 export type KidsItem = {
   id: string;
@@ -15,6 +15,9 @@ export type KidsItem = {
   added_at: string;
 };
 
+/** "Sam's", or "Kids'" for the name it has until the server gives it another. */
+export const possessive = (name: string) => (name === "Kids" ? "Kids'" : `${name}'s`);
+
 /** `state` is null for books; `error` says why a download didn't start. */
 export type KidsAdded = { item: KidsItem; state: DownloadState | null; error: string | null };
 
@@ -25,6 +28,8 @@ export const KIDS_TYPES: { value: MediaType; label: string }[] = [
 ];
 
 export const fetchKidsShelf = () => apiFetch<KidsShelf>("/kids/");
+export const renameKidsShelf = (name: string) =>
+  apiFetch<KidsShelf>("/kids/name", { method: "PUT", body: JSON.stringify({ name }) });
 export const fetchKidsItems = () => apiFetch<KidsItem[]>("/kids/items");
 export const fetchKidsStatus = () => apiFetch<DownloadStatus>("/kids/status");
 
@@ -51,15 +56,15 @@ export function downloadForKids(id: string): Promise<{ state: DownloadState }> {
 }
 
 /** What to say after adding a title. */
-export function describeAdded({ item, state }: KidsAdded): string {
+export function describeAdded({ item, state }: KidsAdded, name: string): string {
   switch (state) {
     case "requested":
-      return `Downloading "${item.title}" for the kids`;
+      return `Downloading "${item.title}" for ${name}`;
     case "available":
-      return `Added. "${item.title}" is already in the kids' library`;
+      return `Added. "${item.title}" is already in ${possessive(name)} library`;
     case "elsewhere":
       return `Added. "${item.title}" is already in the main library, so it wasn't downloaded again`;
     default:
-      return `Added "${item.title}" to the Kids shelf`;
+      return `Added "${item.title}" to ${possessive(name)} shelf`;
   }
 }

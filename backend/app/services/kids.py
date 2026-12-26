@@ -11,6 +11,8 @@ from app.config import settings
 from app.services.external.arr import ArrClient, ArrError, LibraryEntry, Progress
 from app.services.external.seerr import SeerrClient, SeerrDuplicate, SeerrError, folder_matches
 
+# User.preferences key for what this admin calls the section
+PREF_KEY = "kids_shelf_name"
 DOWNLOADABLE_TYPES = ("movie", "show")
 
 
@@ -20,6 +22,10 @@ class KidsDownloadError(Exception):
 
 def shelf_enabled() -> bool:
     return bool(settings.KIDS_TV_FOLDER or settings.KIDS_MOVIE_FOLDER)
+
+
+def shelf_name(preferences: dict | None) -> str:
+    return (preferences or {}).get(PREF_KEY) or settings.KIDS_SHELF_NAME.strip() or "Kids"
 
 
 def folder_for(media_type: str) -> str:

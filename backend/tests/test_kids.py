@@ -21,10 +21,12 @@ from app.services.stuck_fix import jobs as stuck_jobs
 class Admin:
     id = uuid.uuid4()
     role = "admin"
+    preferences = None
 
 
 @pytest.fixture(autouse=True)
 def shelf(monkeypatch):
+    monkeypatch.setattr(settings, "KIDS_SHELF_NAME", "Sam")
     monkeypatch.setattr(settings, "KIDS_TV_FOLDER", "sam-tv")
     monkeypatch.setattr(settings, "KIDS_MOVIE_FOLDER", "/media2/sam-movies")
 
@@ -295,13 +297,28 @@ def test_section_is_hidden_without_folders_and_from_members(monkeypatch):
     class Member:
         role = "member"
 
-    assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).enabled is True
+    assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).name == "Sam"
     assert asyncio.run(kids_api.kids_shelf(current_user=Member())).enabled is False
+    monkeypatch.setattr(settings, "KIDS_SHELF_NAME", "")
+    assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).name == "Kids"
     monkeypatch.setattr(settings, "KIDS_TV_FOLDER", "")
     monkeypatch.setattr(settings, "KIDS_MOVIE_FOLDER", "")
     assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).enabled is False
     with pytest.raises(HTTPException):
         kids_api.require_kids_shelf(current_user=Admin())
+
+
+def test_naming_the_shelf_keeps_other_preferences_and_blank_resets():
+    admin = Admin()
+    admin.preferences = {"watch_picks": 1}
+
+    def rename(name):
+        data = kids_api.KidsName(name=name)
+        return asyncio.run(kids_api.rename_shelf(data, db=StubDB(), current_user=admin)).name
+
+    assert rename("  Ana & Leo ") == "Ana & Leo"
+    assert admin.preferences == {"watch_picks": 1, "kids_shelf_name": "Ana & Leo"}
+    assert rename(" ") == "Sam"  # The server's starting name
 
 
 def test_fix_works_on_the_childs_titles(monkeypatch):

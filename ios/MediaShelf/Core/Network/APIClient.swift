@@ -249,6 +249,11 @@ actor APIClient {
         try await send(.get, "/kids/")
     }
 
+    /// PUT /kids/name. Blank goes back to the server's name for it.
+    func renameKidsShelf(_ name: String) async throws -> KidsShelf {
+        try await send(.put, "/kids/name", body: KidsName(name: name))
+    }
+
     /// GET /kids/items
     func kidsItems() async throws -> [KidsItem] {
         try await send(.get, "/kids/items")
