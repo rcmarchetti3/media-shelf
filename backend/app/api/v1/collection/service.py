@@ -6,26 +6,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
-from app.services.plays import owned_clause
+from app.services.plays import apply_shelved_transition, owned_clause
 from app.services.tmdb_genres import fetch_genres, needs_genres
 from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
 
 
+async def find_duplicate(
+    db: AsyncSession, user_id: uuid.UUID, data: CollectionItemCreate
+) -> CollectionItem | None:
+    """The item this add would repeat (only knowable when external_id is provided)."""
+    if not data.external_id:
+        return None
+    existing = await db.execute(
+        select(CollectionItem).where(
+            CollectionItem.user_id == user_id,
+            CollectionItem.media_type == data.media_type,
+            CollectionItem.external_id == data.external_id,
+        )
+    )
+    return existing.scalar_one_or_none()
+
+
 async def create_item(
     db: AsyncSession, user_id: uuid.UUID, data: CollectionItemCreate
 ) -> CollectionItem:
-    # Check for duplicates (only when external_id is provided)
-    if data.external_id:
-        existing = await db.execute(
-            select(CollectionItem).where(
-                CollectionItem.user_id == user_id,
-                CollectionItem.media_type == data.media_type,
-                CollectionItem.external_id == data.external_id,
-            )
-        )
-        if existing.scalar_one_or_none():
-            return None  # Caller handles the 409
+    """Add an item. Callers check find_duplicate first."""
 
     metadata = dict(data.metadata or {})
     # Search results carry only genre ids; fetch the names (best effort)
@@ -108,7 +114,11 @@ async def get_items(
         count_query = count_query.where(CollectionItem.title.ilike(f"%{q}%"))
 
     # Sorting
-    sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
+    if sort_by == "added_at":
+        # Newest on this shelf: the day it left Up Next, if it was ever there
+        sort_column = func.coalesce(CollectionItem.shelved_at, CollectionItem.added_at)
+    else:
+        sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
     if sort_order == "asc":
         query = query.order_by(sort_column.asc())
     else:
@@ -156,6 +166,7 @@ async def update_item(
     apply_finish_transition(
         item, old_status, explicit="finished_at" in update_data, now=datetime.now(UTC)
     )
+    apply_shelved_transition(item, old_status)
 
     await db.commit()
     await db.refresh(item)

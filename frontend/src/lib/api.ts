@@ -70,7 +70,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new ApiError(res.status, error.detail || "Request failed");
+    throw new ApiError(res.status, error.detail || "Request failed", error);
   }
 
   if (res.status === 204) return undefined as T;
@@ -79,9 +79,12 @@ export async function apiFetch<T>(
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The whole error response, for endpoints that send more than a message */
+  body?: unknown;
+  constructor(status: number, message: string, body?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.body = body;
   }
 }

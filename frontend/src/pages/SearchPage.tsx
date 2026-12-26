@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,7 +23,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import type { SearchResult, SearchResponse, MediaType } from "@/lib/types";
-import { getStatusesForType, getDefaultStatusForType } from "@/lib/statuses";
+import { getStatusesForType, getDefaultStatusForType, WANT_STATUSES } from "@/lib/statuses";
 import { RawgCredit } from "@/components/RawgCredit";
 
 const MEDIA_TABS: { value: MediaType; label: string }[] = [
@@ -53,6 +53,7 @@ function toSearchTab(type: string): MediaType {
 
 export function SearchPage() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const initialTab = toSearchTab(searchParams.get("type") ?? "vinyl");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<MediaType>(initialTab);
@@ -132,11 +133,17 @@ export function SearchPage() {
       setSelected(null);
       setAddForm({ status: "owned", rating: "" });
     } catch (err) {
-      toast.error(
-        err instanceof ApiError && err.status === 409
-          ? "Already in your collection"
-          : "Failed to add item"
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        // Want-list items live on Up Next and don't show on the Collection page
+        const { item_id, status } = err.body as { item_id: string; status: string | null };
+        const where = status && WANT_STATUSES.includes(status) ? "Up Next" : "your collection";
+        toast.info(`"${selected.title}" is already in ${where}`, {
+          action: { label: "Open", onClick: () => navigate(`/collection/${item_id}`) },
+        });
+        setSelected(null);
+      } else {
+        toast.error("Failed to add item");
+      }
     } finally {
       setIsAdding(false);
     }

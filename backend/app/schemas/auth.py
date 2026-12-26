@@ -37,3 +37,27 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class PasskeyOptionsRequest(BaseModel):
+    current_password: str = Field(max_length=128)
+
+
+class PasskeyCreate(BaseModel):
+    challenge_id: str
+    name: str = Field(min_length=1, max_length=100)
+    credential: dict
+
+
+class PasskeyLogin(BaseModel):
+    challenge_id: str
+    credential: dict
+
+
+class PasskeyResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    created_at: datetime
+    last_used_at: datetime | None
+
+    model_config = {"from_attributes": True}

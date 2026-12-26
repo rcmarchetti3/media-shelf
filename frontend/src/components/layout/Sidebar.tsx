@@ -1,33 +1,17 @@
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { NavIcon } from "@/components/NavIcon";
 import { Logo } from "./Logo";
 import {
   topNavItems,
   collectionNavItems,
   bottomNavItems,
-  icons,
 } from "./nav-items";
 
 export function Sidebar() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const currentType = searchParams.get("type");
-
-  const renderIcon = (iconName: string) => (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={1.5}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d={icons[iconName]}
-      />
-    </svg>
-  );
 
   return (
     <aside className="sidebar-wood hidden md:flex w-64 flex-col border-r border-sidebar-border">
@@ -52,7 +36,7 @@ export function Sidebar() {
                   : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
-              {renderIcon(item.icon)}
+              <NavIcon name={item.icon} />
               {item.label}
             </Link>
           );
@@ -85,7 +69,7 @@ export function Sidebar() {
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 )}
               >
-                {renderIcon(item.icon)}
+                <NavIcon name={item.icon} />
                 {item.label}
               </Link>
             );
@@ -108,7 +92,7 @@ export function Sidebar() {
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 )}
               >
-                {renderIcon(item.icon)}
+                <NavIcon name={item.icon} />
                 {item.label}
               </Link>
             );

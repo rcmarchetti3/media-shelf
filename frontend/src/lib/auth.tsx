@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { apiFetch, clearTokens, setTokens } from "./api";
+import { signInWithPasskey } from "./passkeys";
 import type { TokenResponse, User } from "./types";
 
 interface AuthContextValue {
@@ -16,6 +17,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  loginWithPasskey: () => Promise<void>;
   register: (data: {
     username: string;
     email: string;
@@ -60,6 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await fetchUser();
   };
 
+  const loginWithPasskey = async () => {
+    setTokens(await signInWithPasskey());
+    await fetchUser();
+  };
+
   const register = async (data: {
     username: string;
     email: string;
@@ -88,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: user?.role === "admin",
         isLoading,
         login,
+        loginWithPasskey,
         register,
         logout,
       }}

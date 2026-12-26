@@ -1,46 +1,35 @@
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { icons } from "./nav-items";
+import { NavIcon } from "@/components/NavIcon";
 
-/** The places you go most, one tap away on a phone. Everything else stays in the menu. */
+/** The same five tabs as the iPhone app, in the same order. Everything else is in the menu or on Home. */
 const tabs = [
   { path: "/", label: "Home", icon: "Home" },
-  { path: "/turntable", label: "Turntable", icon: "Turntable" },
+  { path: "/collection", label: "Shelf", icon: "Library" },
+  { path: "/recommendations", label: "For You", icon: "Sparkles" },
+  { path: "/turntable", label: "Turntable", icon: "Disc" },
   { path: "/search", label: "Search", icon: "Search" },
-  { path: "/up-next", label: "Up Next", icon: "Bookmark" },
-  { path: "/collection", label: "Collection", icon: "Library" },
 ];
 
 export function TabBar() {
   const { pathname } = useLocation();
 
   return (
-    <nav
-      aria-label="Main"
-      className="tab-bar sidebar-wood grid shrink-0 grid-cols-5 border-t border-sidebar-border md:hidden"
-    >
+    <nav aria-label="Main" className="tab-bar glass-float md:hidden">
       {tabs.map((tab) => {
-        const active = tab.path === "/" ? pathname === "/" : pathname.startsWith(tab.path);
+        // Up Next is the other half of the Shelf tab
+        const active =
+          tab.path === "/"
+            ? pathname === "/"
+            : pathname.startsWith(tab.path) || (tab.path === "/collection" && pathname === "/up-next");
         return (
           <Link
             key={tab.path}
             to={tab.path}
             aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex flex-col items-center gap-1 pb-2 pt-2.5 text-[11px] font-medium transition-colors",
-              active ? "text-primary" : "text-sidebar-foreground/70 active:text-sidebar-foreground"
-            )}
+            className={cn("tab-bar-item", active && "text-primary")}
           >
-            <svg
-              className="h-6 w-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d={icons[tab.icon]} />
-            </svg>
+            <NavIcon name={tab.icon} className="h-6 w-6" />
             {tab.label}
           </Link>
         );
