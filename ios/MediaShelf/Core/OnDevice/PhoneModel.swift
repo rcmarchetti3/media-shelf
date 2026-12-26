@@ -13,7 +13,9 @@ struct PhoneModel: Sendable {
     /// One choice from a numbered list.
     struct Pick: Sendable, Equatable {
         let number: Int
-        let reason: String
+        /// The title the model says that number is. Catches a slip in the number.
+        var title = ""
+        var reason = ""
     }
 
     /// A title the model came up with. It might not exist, so it's only ever
@@ -39,8 +41,8 @@ struct PhoneModel: Sendable {
     /// The most characters the instructions and the question can take up.
     let promptLimit: Int
     let pick: @Sendable (_ instructions: String, _ prompt: String, _ amount: Amount) async throws -> [Pick]
-    /// Numbers only: quick enough to run over each part of a long list.
-    let shortlist: @Sendable (_ instructions: String, _ prompt: String) async throws -> [Int]
+    /// No reasons: quick enough to run over each part of a long list.
+    let shortlist: @Sendable (_ instructions: String, _ prompt: String) async throws -> [Pick]
     let suggest: @Sendable (_ instructions: String, _ prompt: String) async throws -> [Named]
 }
 
@@ -52,7 +54,10 @@ struct GeneratedPick {
     @Guide(description: "The pick's number, exactly as it appears in the list")
     var number: Int
 
-    @Guide(description: "One short sentence on why it fits")
+    @Guide(description: "The title on that line")
+    var title: String
+
+    @Guide(description: "One short sentence on why it fits, speaking to them as you")
     var reason: String
 }
 
@@ -68,10 +73,19 @@ struct ManyPicks {
     var picks: [GeneratedPick]
 }
 
-@Generable(description: "The numbers of the lines that fit best")
+@Generable(description: "One line from the numbered list")
+struct GeneratedLine {
+    @Guide(description: "The line's number, exactly as it appears in the list")
+    var number: Int
+
+    @Guide(description: "What that line is called")
+    var title: String
+}
+
+@Generable(description: "The lines that fit best")
 struct Shortlist {
-    @Guide(description: "Different numbers from the list, best first", .minimumCount(5), .maximumCount(10))
-    var numbers: [Int]
+    @Guide(description: "Different lines from the list, best first", .minimumCount(5), .maximumCount(10))
+    var lines: [GeneratedLine]
 }
 
 @Generable(description: "A real title that was released")
@@ -120,11 +134,12 @@ extension PhoneModel {
                 case .few: try await session.respond(to: prompt, generating: FewPicks.self).content.picks
                 case .many: try await session.respond(to: prompt, generating: ManyPicks.self).content.picks
                 }
-                return picks.map { Pick(number: $0.number, reason: $0.reason) }
+                return picks.map { Pick(number: $0.number, title: $0.title, reason: $0.reason) }
             },
             shortlist: { instructions, prompt in
                 let session = LanguageModelSession(instructions: instructions)
-                return try await session.respond(to: prompt, generating: Shortlist.self).content.numbers
+                return try await session.respond(to: prompt, generating: Shortlist.self).content.lines
+                    .map { Pick(number: $0.number, title: $0.title) }
             },
             suggest: { instructions, prompt in
                 let session = LanguageModelSession(instructions: instructions)

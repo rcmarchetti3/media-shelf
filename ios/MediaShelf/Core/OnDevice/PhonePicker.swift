@@ -36,10 +36,10 @@ enum PhonePicker {
             var failure: (any Error)?
             for part in parts {
                 do {
-                    let numbers = try await model.shortlist(
+                    let picks = try await model.shortlist(
                         instructions + " This is one part of a longer list. Give the numbers of the lines that fit best.",
                         prompt(question, lines: lines, order: part))
-                    shortlisted += valid(numbers, in: part)
+                    shortlisted += matched(picks, in: part, lines: lines).map(\.index)
                 } catch where !error.isCancellation {
                     // The model can turn a part down over a single title.
                     // The others still count.
@@ -53,14 +53,22 @@ enum PhonePicker {
 
         let picks = try await model.pick(
             instructions + " Don't repeat the line from the list in the reason.", prompt(question, lines: lines, order: finalists), amount)
-        var seen = Set<Int>()
-        let choices = picks.compactMap { pick -> Choice? in
-            guard finalists.indices.contains(pick.number - 1) else { return nil }
-            let index = finalists[pick.number - 1]
-            return seen.insert(index).inserted ? Choice(index: index, reason: cleaned(pick.reason, line: lines[index])) : nil
+        let choices = matched(picks, in: finalists, lines: lines).map {
+            Choice(index: $0.index, reason: cleaned($0.reason, line: lines[$0.index]))
         }
         guard !choices.isEmpty else { throw PhoneModel.Failure.nothingFit }
         return choices
+    }
+
+    /// Just the positions of the lines that fit, from a list short enough to
+    /// ask about in one go.
+    static func shortlist(
+        _ lines: [String], question: String, instructions: String, using model: PhoneModel
+    ) async throws -> [Int] {
+        let order = fitting(lines, Array(lines.indices).shuffled(),
+                            room: max(500, model.promptLimit - instructions.count - question.count - 150))
+        let picks = try await model.shortlist(instructions, prompt(question, lines: lines, order: order))
+        return matched(picks, in: order, lines: lines).map(\.index)
     }
 
     private static func prompt(_ question: String, lines: [String], order: [Int]) -> String {
@@ -68,9 +76,20 @@ enum PhonePicker {
             + order.enumerated().map { "\($0.offset + 1). \(lines[$0.element])" }.joined(separator: "\n")
     }
 
-    private static func valid(_ numbers: [Int], in part: [Int]) -> [Int] {
+    /// Which line each pick means, without repeats. When the title is on
+    /// another line than the number, the title is what the model had in mind.
+    private static func matched(
+        _ picks: [PhoneModel.Pick], in part: [Int], lines: [String]
+    ) -> [(index: Int, reason: String)] {
         var seen = Set<Int>()
-        return numbers.filter { part.indices.contains($0 - 1) && seen.insert($0).inserted }.map { part[$0 - 1] }
+        return picks.compactMap { pick in
+            let numbered = part.indices.contains(pick.number - 1) ? part[pick.number - 1] : nil
+            let title = pick.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let named = title.isEmpty || numbered.map { lines[$0].localizedCaseInsensitiveContains(title) } == true
+                ? nil : part.first { lines[$0].localizedCaseInsensitiveContains(title) }
+            guard let index = named ?? numbered, seen.insert(index).inserted else { return nil }
+            return (index, pick.reason)
+        }
     }
 
     /// With the number, the dot, the space and the line break.

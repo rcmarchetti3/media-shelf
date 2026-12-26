@@ -28,7 +28,7 @@ enum PhoneRecommender {
         """
     private static let choosing = """
         You pick recommendations for a collector, by number, from titles they don't have. Vary the kinds of \
-        media. Each reason is one short, complete sentence in your own words saying why they'd enjoy it, naming \
+        media. Each reason is one short, complete sentence in your own words to them as "you", saying why they'd enjoy it, naming \
         a title they own and loved that it resembles. Never copy lines from their taste. Plain text.
         """
 
@@ -40,11 +40,21 @@ enum PhoneRecommender {
             let passed = catalog.turnedDown.filter { $0.mediaType == type }.prefix(10).map(\.title)
             // One kind at a time: asked for all at once, a small model spends
             // its answer on the first. One that fails doesn't stop the rest.
-            let titles = try? await model.suggest(
-                naming, "\(library.taste(for: [type], limit: tasteLimit))"
-                    + (passed.isEmpty ? "" : "\n\nThey passed on: " + passed.joined(separator: "; "))
-                    + "\n\nName \(ask), and the year.")
-            found += try await catalog.verified(titles ?? [], as: type)
+            var tried: [String] = []
+            var new: [CatalogCandidate] = []
+            // It tends to name what's already on the shelf, so when little is
+            // left it gets a second go.
+            for _ in 1...2 where new.count < 2 {
+                let titles = (try? await model.suggest(
+                    naming, "\(library.taste(for: [type], limit: tasteLimit))"
+                        + (passed.isEmpty ? "" : "\n\nThey passed on: " + passed.joined(separator: "; "))
+                        + (tried.isEmpty ? "" : "\n\nThey already know these, so name others: " + tried.joined(separator: "; "))
+                        + "\n\nName \(ask), and the year.")) ?? []
+                tried += titles.map(\.title)
+                let ids = Set(new.map(\.id))
+                new += try await catalog.verified(titles, as: type).filter { !ids.contains($0.id) }
+            }
+            found += new
         }
         found += catalog.candidates
         guard !found.isEmpty else { throw PhoneModel.Failure.nothingFit }

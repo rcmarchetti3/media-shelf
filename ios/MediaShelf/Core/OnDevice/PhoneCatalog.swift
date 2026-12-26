@@ -95,7 +95,9 @@ struct PhoneCatalog: Sendable {
         var seen = Set<String>()
         for title in named {
             try Task.checkCancellation()
-            guard !isKnown(type, id: nil, title: title.title) else { continue }
+            guard !isKnown(type, id: nil, title: title.title),
+                  // Records are on the shelf as "Artist - Title".
+                  !isKnown(type, id: nil, title: "\(title.creator) \(title.title)") else { continue }
             // Film, TV and game catalogs search titles only.
             let query = [.vinyl, .book, .audiobook].contains(type) ? "\(title.title) \(title.creator)" : title.title
             guard let results = try? await search(type, query),

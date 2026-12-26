@@ -552,7 +552,7 @@ private final class PretendModel: Sendable {
             },
             shortlist: { _, prompt in
                 try self.ask(prompt)
-                return self.numbers
+                return self.numbers.map { .init(number: $0) }
             },
             suggest: { _, prompt in
                 try self.ask(prompt)
@@ -703,6 +703,40 @@ struct PicksOnThePhone {
         #expect(prompts.allSatisfy { $0.count <= 1_800 })
         let shown = prompts.dropLast().joined(separator: "\n")
         #expect(lines.allSatisfy { shown.contains($0 + "\n") || shown.hasSuffix($0) })
+    }
+
+    @Test("A mood with a button only chooses from records that sound like it")
+    func suitsTheMood() async throws {
+        func record(_ i: Int, _ style: String?) -> CollectionItem {
+            PreviewData.item("\(style ?? "Plain") \(i)", .vinyl, status: "owned",
+                             metadata: style.map { ["styles": .array([.string($0)])] } ?? [:])
+        }
+        let items = (0..<10).map { record($0, "Funk") } + (0..<10).map { record($0, "Ambient") } + [record(0, nil)]
+        let records = items.map {
+            TurntableRecord(id: $0.id, title: $0.title, artist: "", imageUrl: nil, lastPlayedAt: nil, suggestable: true)
+        }
+        let pretend = PretendModel()
+        _ = try await PhoneTurntable.pick(for: "Upbeat", from: records, library: Library(items: items), using: pretend.model())
+        let prompt = try #require(pretend.prompts.withLock { $0 }.last)
+        let list = prompt.components(separatedBy: "The list:").last ?? ""
+        #expect(list.contains("Funk 3"))
+        #expect(list.contains("Plain 0"), "Nobody labelled it, so it still gets a chance")
+        #expect(!list.contains("Ambient"))
+    }
+
+    @Test("When the number and the title disagree, the title wins")
+    func titleWins() async throws {
+        let lines = ["Alpha", "Bravo", "Charlie"]
+        let model = PhoneModel(
+            promptLimit: 9_000,
+            pick: { _, prompt, _ in
+                let numbered = prompt.components(separatedBy: "\n").first { $0.hasSuffix(". Alpha") } ?? ""
+                let right = Int(numbered.prefix(1)) ?? 0
+                return [.init(number: right % 3 + 1, title: "Alpha", reason: "Yes")]
+            },
+            shortlist: { _, _ in [] }, suggest: { _, _ in [] })
+        let choices = try await PhonePicker.choose(.few, from: lines, question: "", instructions: "", using: model)
+        #expect(choices.map(\.index) == [0])
     }
 
     @Test("A list line copied into the reason is taken off")

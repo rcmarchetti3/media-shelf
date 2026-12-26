@@ -18,7 +18,7 @@ enum PhoneWatch {
 
     private static let rules = """
         Fit the request first. Give each pick one short sentence on why it fits, in your own words, naming a \
-        title they loved when that helps. Plain text.
+        title they loved when that helps. Speak to them as "you". Plain text.
         """
     private static let fromList = """
         You help someone choose what to watch next from a list of what they already have lined up. Pick by \
@@ -51,7 +51,7 @@ enum PhoneWatch {
         }
         let request = (ask.prompt.isEmpty ? "No particular request: surprise them." : "Request: \(ask.prompt)")
             + "\nThey want \(wanted).\n\nTheir taste:\n\(library.taste(for: types, limit: tasteLimit))"
-        let linedUp = lineUp(in: library.items(of: types))
+        let linedUp = lineUp(in: library.items(of: types), for: ask.prompt)
 
         var picks: [WatchPick] = []
         if ask.source != .new {
@@ -98,10 +98,20 @@ enum PhoneWatch {
         return choices.prefix(keep).map { newPick(found[$0.index], reason: $0.reason) }
     }
 
-    /// What's lined up, newest first, then loved titles worth another go.
-    private static func lineUp(in items: [CollectionItem]) -> [CollectionItem] {
+    /// What's lined up, newest first. Loved titles worth another go are only
+    /// offered when they ask for one or there's little else, since the model
+    /// picks them too readily.
+    private static func lineUp(in items: [CollectionItem], for prompt: String) -> [CollectionItem] {
+        let prompt = prompt.lowercased()
+        var items = items
+        if prompt.contains("under two hours") || prompt.contains("under 2 hours") {
+            items.removeAll { $0.mediaType != .show && ($0.metadata["runtime"]?.intValue ?? 0) >= 120 }
+        }
         let linedUp = items.filter { $0.itemStatus == .wantToWatch || $0.itemStatus == .watching }
         let loved = items.filter { isRewatch($0) && (($0.rating ?? 0) >= 4 || $0.isFavorite) }
+        let again = ["rewatch", "comfort", "again", "favorite", "favourite"].contains { prompt.contains($0) }
+        if again, loved.count >= 3 { return Array(loved.shuffled().prefix(maxRewatches)) }
+        guard again || linedUp.count < 5 else { return linedUp.sorted { $0.addedAt > $1.addedAt } }
         return linedUp.sorted { $0.addedAt > $1.addedAt } + loved.shuffled().prefix(maxRewatches)
     }
 
