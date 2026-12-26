@@ -50,9 +50,15 @@ final class TurntableModel {
     private let api: APIClient
     private let pollInterval: Duration
     private let pickTimeout: Duration
+    private let phoneModel: @MainActor () -> PhoneModel?
+    private let phoneTimeout: Duration
+    private let kept = KeptOnPhone<SavedPicks>(key: "turntable")
 
-    init(api: APIClient = .shared, pollInterval: Duration = .seconds(2), pickTimeout: Duration = .seconds(180)) {
+    init(api: APIClient = .shared, pollInterval: Duration = .seconds(2), pickTimeout: Duration = .seconds(180),
+         phoneModel: @escaping @MainActor () -> PhoneModel? = { .current }, phoneTimeout: Duration = .seconds(60)) {
         self.api = api
+        self.phoneModel = phoneModel
+        self.phoneTimeout = phoneTimeout
         self.pollInterval = pollInterval
         self.pickTimeout = pickTimeout
     }
@@ -133,8 +139,22 @@ final class TurntableModel {
         }
         // Extras: the page works without them. Picks on their way in win
         // over the saved set.
-        if let saved = try? await picks, !isPicking { self.picks = saved }
+        let saved = (try? await picks) ?? nil
+        if !isPicking { showNewest(saved) }
         if let status = try? await tuneshine { self.tuneshine = status }
+    }
+
+    /// The server's saved picks, or the ones made here if those are newer.
+    /// That happens when the server couldn't be told about them.
+    private func showNewest(_ saved: SavedPicks?) {
+        if var mine = kept.value, (mine.createdAt ?? .distantPast) > (saved?.createdAt ?? .distantPast) {
+            let shelf = Dictionary(records.filter(\.suggestable).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            mine.picks = mine.picks.compactMap { pick in
+                shelf[pick.id].map { TurntablePick(item: $0, reason: pick.reason) }
+            }
+            if !mine.picks.isEmpty { return picks = mine }
+        }
+        if let saved { picks = saved }
     }
 
     // MARK: Plays
@@ -197,11 +217,14 @@ final class TurntableModel {
 
     // MARK: Picking
 
+    /// The phone's own model picks. The server's AI only steps in when the
+    /// phone can't, or takes too long.
     func ask(_ mood: String) async {
         guard !isPicking else { return }
         isPicking = true
         defer { isPicking = false }
         let mood = String(mood.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.moodLimit))
+        if await pickOnPhone(mood) || Task.isCancelled { return }
         do {
             let id = try await api.askTurntable(mood: mood).jobId
             let job = try await finishedJob(every: pollInterval, within: pickTimeout) {
@@ -213,6 +236,29 @@ final class TurntableModel {
         } catch {
             guard !error.isCancellation else { return }
             say(error.localizedDescription)
+        }
+    }
+
+    private func pickOnPhone(_ mood: String) async -> Bool {
+        guard let model = phoneModel() else { return false }
+        do {
+            // Read again for every ask, so new records, ratings and plays count.
+            async let library = Library.load(from: api)
+            async let fresh = api.turntableRecords()
+            let (shelf, current) = try await (library, fresh)
+            records = current
+            let chosen = try await PhonePicker.within(phoneTimeout) {
+                try await PhoneTurntable.pick(for: mood, from: current, library: shelf, using: model)
+            }
+            let made = SavedPicks(mood: mood, createdAt: .now, picks: chosen, fallback: false, message: nil, onPhone: true)
+            picks = made
+            kept.value = made
+            // Not being able to share them doesn't spoil them.
+            try? await api.saveTurntablePicks(PhonePicksUpdate(
+                mood: mood, picks: chosen.map { .init(itemId: $0.id, reason: $0.reason) }))
+            return true
+        } catch {
+            return false
         }
     }
 

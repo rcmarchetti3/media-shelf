@@ -277,10 +277,7 @@ struct HomeView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 SectionHeading("You might like")
                 if recommendations.rankedOnDevice {
-                    Image(systemName: "apple.intelligence")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.brass)
-                        .accessibilityLabel("Ranked on this phone with Apple Intelligence")
+                    PickedOnPhoneMark(label: "Ranked on this phone with Apple Intelligence")
                 }
                 Spacer()
                 if recommendations.phase == .loading {

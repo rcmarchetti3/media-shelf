@@ -71,6 +71,7 @@ final class AuthStore {
         lastError = nil
         do {
             _ = try await api.login(username: username, password: password)
+            clearKeptOnPhone()
             state = .signedIn(try await api.me())
         } catch {
             lastError = error.localizedDescription
@@ -81,6 +82,7 @@ final class AuthStore {
         lastError = nil
         do {
             _ = try await api.register(request)
+            clearKeptOnPhone()
             state = .signedIn(try await api.me())
         } catch {
             lastError = error.localizedDescription
@@ -89,6 +91,7 @@ final class AuthStore {
 
     func signOut() async {
         await api.signOut()
+        clearKeptOnPhone()
         state = .signedOut
     }
 

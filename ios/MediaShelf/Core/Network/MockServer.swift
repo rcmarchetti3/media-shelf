@@ -367,8 +367,9 @@ enum MockRouter {
             let endpoint = String(path.dropFirst("/search/".count))
             let q = (query["q"] ?? "").lowercased()
             let results = store.searchResults.filter { r in
-                MediaType(rawValue: r.mediaType)?.searchEndpoint == endpoint
-                    && (q.isEmpty || r.title.lowercased().contains(q) || (r.subtitle?.lowercased().contains(q) ?? false))
+                let text = "\(r.title) \(r.subtitle ?? "")".lowercased()
+                return MediaType(rawValue: r.mediaType)?.searchEndpoint == endpoint
+                    && q.split(separator: " ").allSatisfy { text.contains($0) }
             }
             return ok(SearchPage(results: results, total: results.count, page: 1, totalPages: 1))
         }
@@ -399,6 +400,19 @@ enum MockRouter {
             return ok(store.records)
         case ("GET", "/turntable/picks"):
             return ok(store.savedPicks)
+        case ("PUT", "/turntable/picks"):
+            guard case .array(let sent)? = json["picks"] else { return error(422, "Picks are missing") }
+            let records = store.records
+            let picks = sent.compactMap { value -> TurntablePick? in
+                guard case .object(let pick) = value,
+                      let id = pick["item_id"]?.displayString.flatMap(UUID.init(uuidString:)),
+                      let record = records.first(where: { $0.id == id })
+                else { return nil }
+                return TurntablePick(item: record, reason: pick["reason"]?.displayString)
+            }
+            store.startPicking(SavedPicks(mood: json["mood"]?.displayString ?? "", createdAt: .now, picks: picks,
+                                          fallback: false, message: nil, onPhone: true))
+            return Reply(status: 204, body: Data())
         case ("POST", "/turntable/ask"):
             let picks = store.records.filter(\.suggestable).prefix(3).map {
                 TurntablePick(item: $0, reason: "Suits the mood")

@@ -166,6 +166,12 @@ actor APIClient {
         try await sendVoid(.post, "/recommendations/refresh")
     }
 
+    /// GET /recommendations/candidates. Real titles for the phone to choose
+    /// from, and what's been waved off. No AI runs on the server for this.
+    func recommendationCandidates() async throws -> CandidatesResponse {
+        try await send(.get, "/recommendations/candidates")
+    }
+
     /// POST /recommendations/feedback. The title is never suggested again.
     func sendFeedback(_ feedback: FeedbackCreate) async throws {
         try await sendVoid(.post, "/recommendations/feedback", body: feedback)
@@ -283,6 +289,12 @@ actor APIClient {
     /// GET /turntable/picks. Nil when nothing has been picked yet.
     func turntablePicks() async throws -> SavedPicks? {
         try await send(.get, "/turntable/picks")
+    }
+
+    /// PUT /turntable/picks. Shows picks the phone made on the web app and the
+    /// widget too. Servers from before this existed answer 405.
+    func saveTurntablePicks(_ picks: PhonePicksUpdate) async throws {
+        try await sendVoid(.put, "/turntable/picks", body: picks)
     }
 
     /// POST /turntable/ask. Picking runs on the server; poll `turntableAsk`.

@@ -16,6 +16,7 @@ private func freshClient(items: [CollectionItem] = MockFixtures.items, signedIn:
     ServerConfig.urlString = MockServer.baseURLString
     MockStore.shared.reset(items: items)
     Keychain.clearTokens()
+    clearKeptOnPhone()
     if signedIn {
         Keychain.set(MockServer.accessToken, for: .accessToken)
         Keychain.set(MockServer.refreshToken, for: .refreshToken)
@@ -519,6 +520,200 @@ struct TurntableModelAgainstMock {
         await model.undo(try #require(model.notice))
         #expect(MockStore.shared.items.first { $0.id == pick.id }?.status == "owned")
         #expect(model.picks?.picks.contains { $0.id == pick.id } == true)
+    }
+}
+
+/// A stand-in for the phone's model: takes numbers from the top of the list
+/// and remembers what it was asked.
+private final class PretendModel: Sendable {
+    struct Refused: Error {}
+    let prompts = OSAllocatedUnfairLock(initialState: [String]())
+    let refuses: Bool
+    let numbers: [Int]
+    let titles: [PhoneModel.Named]
+
+    init(numbers: [Int] = [1, 2, 3], titles: [PhoneModel.Named] = [], refuses: Bool = false) {
+        self.numbers = numbers
+        self.titles = titles
+        self.refuses = refuses
+    }
+
+    private func ask(_ prompt: String) throws {
+        prompts.withLock { $0.append(prompt) }
+        if refuses { throw Refused() }
+    }
+
+    func model(promptLimit: Int = 9_000) -> PhoneModel {
+        PhoneModel(
+            promptLimit: promptLimit,
+            pick: { _, prompt, _ in
+                try self.ask(prompt)
+                return self.numbers.map { .init(number: $0, reason: "*Because* \($0)") }
+            },
+            shortlist: { _, prompt in
+                try self.ask(prompt)
+                return self.numbers
+            },
+            suggest: { _, prompt in
+                try self.ask(prompt)
+                return self.titles
+            })
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct PicksOnThePhone {
+
+    private func requests(_ line: String) -> Int { MockStore.shared.requestLog.filter { $0 == line }.count }
+
+    @Test("Turntable picks come from the phone, from your records, and are shared with the server")
+    func turntable() async throws {
+        let api = freshClient()
+        let pretend = PretendModel()
+        let model = TurntableModel(api: api, phoneModel: { pretend.model() })
+        await model.load()
+        await model.ask(" Mellow ")
+        let picks = try #require(model.picks)
+        #expect(picks.onPhone == true)
+        #expect(picks.mood == "Mellow")
+        #expect(picks.picks.count == 3)
+        #expect(!picks.picks.contains { $0.item.title.contains("Talking Heads") }, "Letting go isn't suggested")
+        #expect(picks.picks.first?.reason == "Because 1")
+        #expect(requests("POST /turntable/ask") == 0)
+        #expect(MockStore.shared.picks?.onPhone == true)
+
+        let prompt = try #require(pretend.prompts.withLock { $0 }.first)
+        #expect(prompt.contains("Mood: Mellow"))
+        #expect(prompt.contains("Loved: Fleetwood Mac - Rumours"))
+        #expect(prompt.contains("Miles Davis - Kind of Blue (1959)"))
+        #expect(prompt.contains("never played"))
+    }
+
+    @Test("Each ask reads the library again")
+    func freshLibrary() async throws {
+        let pretend = PretendModel()
+        let model = TurntableModel(api: freshClient(), phoneModel: { pretend.model() })
+        await model.ask("")
+        MockStore.shared.update { $0.append(PreviewData.item("Sade - Diamond Life", .vinyl, status: "owned", rating: 5)) }
+        await model.ask("")
+        let prompts = pretend.prompts.withLock { $0 }
+        #expect(prompts.count == 2)
+        #expect(!prompts[0].contains("Diamond Life"))
+        #expect(prompts[1].contains("Diamond Life"))
+    }
+
+    @Test("When the phone can't pick, the server does")
+    func fallsBack() async {
+        let model = TurntableModel(api: freshClient(), pollInterval: .milliseconds(10),
+                                   phoneModel: { PretendModel(refuses: true).model() })
+        await model.ask("Mellow")
+        #expect(model.picks?.picks.count == 3)
+        #expect(model.picks?.onPhone != true)
+        #expect(requests("POST /turntable/ask") == 1)
+    }
+
+    @Test("A phone that takes too long gives way to the server")
+    func tooSlow() async {
+        let slow = PhoneModel(
+            promptLimit: 9_000,
+            // Never notices it was cancelled.
+            pick: { _, _, _ in
+                await Task.detached { try? await Task.sleep(for: .seconds(3)) }.value
+                return []
+            },
+            shortlist: { _, _ in [] }, suggest: { _, _ in [] })
+        let model = TurntableModel(api: freshClient(), pollInterval: .milliseconds(10),
+                                   phoneModel: { slow }, phoneTimeout: .milliseconds(50))
+        await model.ask("")
+        #expect(model.picks?.picks.count == 3)
+        #expect(model.picks?.onPhone != true)
+        #expect(!model.isPicking)
+    }
+
+    @Test("Watch picks come from the list and from titles a catalog really has")
+    func watch() async throws {
+        let api = freshClient()
+        let pretend = PretendModel(titles: [
+            .init(title: "The Mandalorian", creator: "Jon Favreau", year: 2019),
+            .init(title: "Andor", creator: "Tony Gilroy", year: 2022),
+            .init(title: "A Show That Never Was", creator: "Nobody", year: 2020),
+        ])
+        let model = WatchModel(api: api, phoneModel: { pretend.model() })
+        model.kind = .show
+        await model.ask("Something light")
+        let result = try #require(model.result)
+        #expect(result.onPhone == true)
+        #expect(requests("POST /watch/ask") == 0)
+        let mine = result.picks.filter { $0.itemId != nil }
+        #expect(Set(mine.map(\.title)) == ["Severance", "Andor"])
+        let new = result.picks.filter { $0.itemId == nil }
+        #expect(Set(new.map(\.title)) == ["The Mandalorian", "Dark Matter"], "Made up and owned titles are dropped")
+
+        let later = WatchModel(api: api)
+        await later.load()
+        #expect(later.result?.picks.count == result.picks.count)
+        #expect(later.result?.onPhone == true)
+    }
+
+    @Test("Recommendations are made on the phone, and one you wave off stays gone")
+    func recommendations() async throws {
+        let api = freshClient()
+        let pretend = PretendModel(titles: [
+            .init(title: "In Rainbows", creator: "Radiohead", year: 2007),
+            .init(title: "Rumours", creator: "Fleetwood Mac", year: 1977),
+        ])
+        let model = ServerPicksModel(api: api, phoneModel: { pretend.model() })
+        await model.load()
+        #expect(!model.onPhone)
+        await model.refresh()
+        #expect(model.onPhone)
+        #expect(!model.isRefreshing)
+        #expect(requests("POST /recommendations/refresh") == 0)
+        #expect(Set(model.response?.recommendations.map(\.title) ?? []) == ["Radiohead - In Rainbows", "Dark Matter"])
+
+        let show = try #require(model.response?.recommendations.first { $0.mediaType == .show })
+        await model.dismiss(show, as: .notInterested)
+        let later = ServerPicksModel(api: api)
+        await later.load()
+        #expect(later.response?.recommendations.map(\.title) == ["Radiohead - In Rainbows"])
+        await model.notices.undoCurrent()
+        #expect(model.response?.recommendations.count == 2)
+    }
+
+    @Test("Signing out clears picks made on the phone")
+    func signOut() async {
+        let api = freshClient()
+        let model = TurntableModel(api: api, phoneModel: { PretendModel().model() })
+        await model.ask("")
+        #expect(KeptOnPhone<SavedPicks>(key: "turntable").value != nil)
+        await AuthStore(api: api).signOut()
+        #expect(KeptOnPhone<SavedPicks>(key: "turntable").value == nil)
+    }
+
+    @Test("A long list is read in parts, and every line is seen")
+    func longList() async throws {
+        let pretend = PretendModel(numbers: [1, 2, 99, 2])
+        let lines = (0..<60).map { "Record number \($0) with a fairly long name to fill the line up" }
+        let choices = try await PhonePicker.choose(
+            .few, from: lines, question: "Mood: any", instructions: "Pick.", using: pretend.model(promptLimit: 1_800))
+        #expect(choices.count == 2, "Numbers off the list and repeats are dropped")
+        let prompts = pretend.prompts.withLock { $0 }
+        #expect(prompts.count > 2)
+        #expect(prompts.allSatisfy { $0.count <= 1_800 })
+        let shown = prompts.dropLast().joined(separator: "\n")
+        #expect(lines.allSatisfy { shown.contains($0 + "\n") || shown.hasSuffix($0) })
+    }
+
+    @Test("The taste summary covers the whole library and stays in its limit")
+    func taste() {
+        let library = Library(items: MockFixtures.items)
+        let taste = library.taste(for: MediaType.allCases, limit: 2_000)
+        #expect(taste.count <= 2_000 + 20)
+        #expect(taste.contains("Loved: Andor"))
+        #expect(taste.contains("Didn't finish: Castle Rock"))
+        #expect(taste.contains("Letting go: Talking Heads"))
+        #expect(!taste.contains("Memoirs of a Geisha"), "Wanted isn't owned")
     }
 }
 

@@ -218,7 +218,8 @@ struct TurntableView: View {
                 SecondaryText("Leave it blank to be surprised.")
             }
             if let picks = model.picks {
-                SecondaryText(caption(for: picks))
+                PicksCaption(onPhone: picks.onPhone == true, when: picks.createdAt,
+                             purpose: picks.mood.isEmpty ? "to surprise you" : "for \(picks.mood)")
                 if let message = picks.message { SecondaryText(message) }
                 ForEach(picks.picks) { pickRow($0) }
             }
@@ -227,11 +228,6 @@ struct TurntableView: View {
 
     private func ask(_ mood: String) {
         Task { await model.ask(mood) }
-    }
-
-    private func caption(for picks: SavedPicks) -> String {
-        let when = picks.createdAt.map { TurntableModel.playedAgo($0) } ?? "earlier"
-        return "Picked \(when) " + (picks.mood.isEmpty ? "to surprise you" : "for \(picks.mood)")
     }
 
     private func pickRow(_ pick: TurntablePick) -> some View {

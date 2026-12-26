@@ -71,6 +71,15 @@ extension MockRouter {
                     },
                     generatedAt: .now, lastError: nil, provider: "claude:mock-model"))
             }
+        case ("GET", "/recommendations/candidates"):
+            let dismissed = store.discovery { $0.dismissed }
+            return ok(CandidatesResponse(
+                candidates: [CatalogCandidate(MockFixtures.candidate, as: .show)],
+                passed: dismissed.compactMap { key in
+                    let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+                    guard parts.count == 2, let type = MediaType(rawValue: parts[0]) else { return nil }
+                    return .init(mediaType: type, externalId: parts[1], title: parts[1], kind: "not_interested")
+                }))
         case ("POST", "/recommendations/refresh"):
             store.discovery { $0.refreshPollsLeft = 1 }
             return ok(["refreshing": true], status: 202)
@@ -279,6 +288,10 @@ extension MockFixtures {
                        reason: "Politics in space, like Andor.",
                        upcoming: UpcomingInfo(date: day(5), dateKind: .streaming, services: ["Netflix"], season: nil)),
     ]
+
+    static let candidate = SearchResult(
+        externalId: "tmdb-darkmatter", title: "Dark Matter", subtitle: "2024", imageUrl: cover("darkmatter"),
+        mediaType: "show", year: "2024", metadata: ["overview": .string("A man is pulled into another life.")])
 
     static func watchPick(_ item: CollectionItem) -> WatchPick {
         WatchPick(source: "list", reason: "It's been waiting on your list.", itemId: item.id, mediaType: item.mediaType,

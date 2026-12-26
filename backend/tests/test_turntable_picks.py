@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from app.models.collection_item import CollectionItem
 from app.services.turntable import record_from_item
-from app.services.turntable_picks import pack, unpack
+from app.services.turntable_picks import from_phone, pack, unpack
 
 NOW = datetime(2026, 12, 18, 21, 0, tzinfo=UTC)
 
@@ -68,3 +68,20 @@ def test_unpack_none_when_nothing_left():
     assert unpack(saved, []) is None
     assert unpack(None, [(a, None)]) is None
     assert unpack({}, [(a, None)]) is None
+
+
+def test_phone_picks_keep_order_and_skip_what_is_not_suggestable():
+    a, b, going = _vinyl("Aja"), _vinyl("Blue"), _vinyl("Rumours", status="letting_go")
+    chosen = [(b.id, "Quiet"), (uuid.uuid4(), "Not theirs"), (going.id, "On its way out"), (a.id, None)]
+    rows = [(a, None), (b, None), (going, None)]
+    saved = pack(from_phone(chosen, rows), "mellow", NOW)
+    assert [p["item_id"] for p in saved["picks"]] == [str(b.id), str(a.id)]
+    assert saved["on_phone"] is True
+    assert unpack(saved, rows)["on_phone"] is True
+
+
+def test_picks_saved_before_the_phone_could_pick_are_the_servers():
+    a = _vinyl("Aja")
+    saved = pack(_result([a]), "", NOW)
+    del saved["on_phone"]
+    assert unpack(saved, [(a, None)])["on_phone"] is False

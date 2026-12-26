@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -10,7 +10,7 @@ from app.dependencies import get_current_user
 from app.models.user import User
 from app.services.plays import owned_vinyl_with_last_played, suggestable
 from app.services.recommendations import _creator
-from app.services.turntable import Record, normalize_mood
+from app.services.turntable import MAX_PICKS, Record, normalize_mood
 from app.services import turntable_picks
 from app.services.turntable_jobs import get_job, start_job
 
@@ -108,6 +108,8 @@ class SavedPicks(BaseModel):
     picks: list[AskPick]
     fallback: bool = False
     message: str | None = None
+    # Chosen by the iPhone app's own model instead of the server's
+    on_phone: bool = False
 
 
 @router.get("/picks", response_model=SavedPicks | None)
@@ -125,4 +127,29 @@ async def saved_picks(
         picks=[AskPick(item=_record_out(p["record"]), reason=p["reason"]) for p in saved["picks"]],
         fallback=saved["fallback"],
         message=saved["message"],
+        on_phone=saved["on_phone"],
     )
+
+
+class PhonePick(BaseModel):
+    item_id: uuid.UUID
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class PhonePicks(AskRequest):
+    picks: list[PhonePick] = Field(min_length=1, max_length=MAX_PICKS)
+
+
+@router.put("/picks", status_code=204)
+async def save_phone_picks(
+    data: PhonePicks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Keep picks the iPhone app made itself, so the web app and widgets show them too."""
+    result = turntable_picks.from_phone(
+        [(p.item_id, p.reason) for p in data.picks], await owned_vinyl_with_last_played(db, current_user.id)
+    )
+    if not result["picks"]:
+        raise HTTPException(status_code=422, detail="None of those records are on your shelf.")
+    await turntable_picks.save(db, current_user.id, result, data.mood or "", datetime.now(UTC))

@@ -1,8 +1,8 @@
 // ForYouView.swift
 // The For You tab. Replaces frontend/src/pages/RecommendationsPage.tsx.
 //
-// Ask for something to watch tonight, then browse the picks the server
-// keeps for you. Regular width sets the watch picks in two equal columns, so
+// Ask for something to watch tonight, then browse the picks made from your
+// library. The phone's own model makes both, with the server as backup. Regular width sets the watch picks in two equal columns, so
 // the gap between them sits near the fold.
 
 import SwiftUI
@@ -41,7 +41,10 @@ struct ForYouView: View {
             .sheet(item: $selected) { RecommendationSheet(model: picks, pick: $0) }
         }
         .task { await watch.load() }
-        .task { await picks.load() }
+        .task {
+            await picks.load()
+            picks.keepFresh()
+        }
         .task(id: picks.isRefreshing) { await picks.followRefresh() }
     }
 
@@ -97,7 +100,8 @@ struct ForYouView: View {
                 SecondaryText("Leave it blank to be surprised.")
             }
             if let result = watch.result {
-                SecondaryText(caption(for: result))
+                PicksCaption(onPhone: result.onPhone == true, when: result.createdAt,
+                             purpose: result.prompt.isEmpty ? "to surprise you" : "for \(result.prompt)")
                 if let message = result.message { SecondaryText(message) }
                 LazyVGrid(columns: watchColumns, alignment: .leading, spacing: 20) {
                     ForEach(result.picks) { watchRow($0) }
@@ -112,11 +116,6 @@ struct ForYouView: View {
 
     private func ask(_ text: String) {
         Task { await watch.ask(text) }
-    }
-
-    private func caption(for result: SavedWatchPicks) -> String {
-        let when = result.createdAt.map { TurntableModel.playedAgo($0) } ?? "earlier"
-        return "Picked \(when) " + (result.prompt.isEmpty ? "to surprise you" : "for \(result.prompt)")
     }
 
     private func watchRow(_ pick: WatchPick) -> some View {
@@ -181,6 +180,7 @@ struct ForYouView: View {
                 HStack(alignment: .firstTextBaseline) {
                     SectionHeading("Recommended for you")
                     Spacer()
+                    if picks.onPhone { PickedOnPhoneMark() }
                     if picks.response?.enabled == true {
                         Button(picks.isRefreshing ? "Refreshing…" : "Refresh") { Task { await picks.refresh() } }
                             .buttonStyle(.bordered)
@@ -196,8 +196,11 @@ struct ForYouView: View {
     }
 
     private func subtitle(_ response: RecommendationsResponse) -> String {
-        if response.refreshing { return "Picking from your library… this takes about a minute." }
+        if picks.isRefreshing { return "Picking from your library… this takes about a minute." }
         guard let made = response.generatedAt else { return "Picked from what you rate highly and finish." }
+        if picks.onPhone {
+            return "Picked on this phone from your library · \(made.formatted(.relative(presentation: .named)))"
+        }
         return "Picked by \(ServerPicksModel.modelName(response.provider)) · \(made.formatted(.relative(presentation: .named)))"
     }
 
@@ -207,10 +210,10 @@ struct ForYouView: View {
             Group {
                 if !response.enabled {
                     SecondaryText("Recommendations are off: no AI provider is configured on the server.")
-                } else if let error = response.lastError, !response.refreshing {
+                } else if let error = response.lastError, !picks.isRefreshing {
                     SecondaryText(error + (response.recommendations.isEmpty ? "" : " Showing your last picks."))
                 } else if response.recommendations.isEmpty {
-                    if response.refreshing {
+                    if picks.isRefreshing {
                         ProgressView().frame(maxWidth: .infinity)
                     } else {
                         SecondaryText("No picks yet. Refresh to build your first set.")

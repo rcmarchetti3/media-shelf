@@ -50,6 +50,7 @@ MediaShelf/
 ├── Core/
 │   ├── Auth/       AuthStore (sign in state), Keychain
 │   ├── Config/     ServerConfig (base URL)
+│   ├── OnDevice/   The phone's own model, and what every pick on it shares
 │   ├── Models/     Codable types matching backend/app/schemas
 │   └── Network/    APIClient (async, JSON, token refresh)
 └── Features/       One folder per tab or screen
@@ -64,7 +65,7 @@ MediaShelf/
     ├── Turntable/  Picks, play log, Spin this links (TurntablePage)
     ├── Search/     External search, add        (SearchPage)
     ├── Settings/   Profile, server, household, custom fields (SettingsPage)
-    └── Recommendations/  On-device ranking, stubbed
+    └── Recommendations/  "You might like" on Home
 ```
 
 Each file has a header comment saying what it does and which React page it replaces.
@@ -87,9 +88,18 @@ If you've written React, `@Observable` is roughly a store, `@State` is `useState
 - `ItemDetailView` uses `ArrangementView` so the cover and the metadata sit on either side of the hinge when the phone is half open.
 - Test every pose with Xcode's device hub, not just portrait.
 
+## Recommendations
+
+Turntable picks, "What should I watch?", "Recommended for you" and "You might like" all run on the phone's own model (Apple Intelligence). Each ask reads the whole library again first.
+
+- The model holds about 4,000 tokens, so `PhonePicker` deals a long list into parts, shortlists each part, then picks from the finalists.
+- It only answers with numbers from a list. New titles come from TMDB, or are named by the model and then checked against a real catalog search. Those lookups go through the server, which runs no AI for them.
+- When the phone can't (Apple Intelligence off, too slow, an error), the server's AI picks instead. A brass Apple Intelligence symbol marks picks made on the phone.
+- `PUT /turntable/picks` and `GET /recommendations/candidates` have to be on the server. Without the first, Turntable picks don't reach the web app or the widget; without the second, new titles come from the server's AI.
+- Tests pass a pretend `PhoneModel`; under tests and the mock server the real one is never used.
+
 ## Not done yet
 
-- Recommendations. `RecommendationEngine.swift` has the types and the availability check, no ranking yet.
 - Changing your password. The web page has a form for it, but the server ignores the password it sends.
 - Household admin in Settings lists users but doesn't edit them yet.
 - Offline cache. Everything fetches live.

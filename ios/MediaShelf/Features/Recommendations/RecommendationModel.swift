@@ -10,8 +10,8 @@
 //      Discogs by artist (from "Artist - Title"), Google Books by author.
 //      TMDB can't search by director, so movies and shows don't seed yet.
 //   3. Filter out anything already on the shelf.
-//   4. Rank: Apple Intelligence on device via RecommendationEngine when it's
-//      available, with a one-line reason per pick. Otherwise, seed order.
+//   4. Rank: the phone's own model goes by your whole library, with a
+//      one-line reason per pick. Without it, seed order.
 //
 // Results are cached for the session; pull to refresh on Home rebuilds them.
 
@@ -46,13 +46,22 @@ final class RecommendationModel {
     var addError: String?
 
     private let api: APIClient
+    private let phoneModel: @MainActor () -> PhoneModel?
     /// Ranking runs on its own, so nothing on screen waits for it.
     private var rankTask: Task<Void, Never>?
     /// The model can take minutes. After this the order stays as it is, so
     /// covers don't move under someone's finger.
     private static let rankTimeout: Duration = .seconds(20)
 
-    init(api: APIClient = .shared) { self.api = api }
+    private nonisolated static let instructions = """
+        You pick recommendations for a collector, by number, from titles they don't have. Best fit for their \
+        taste first. Each reason is one short sentence in your own words, mentioning something they own. Plain text.
+        """
+
+    init(api: APIClient = .shared, phoneModel: @escaping @MainActor () -> PhoneModel? = { .current }) {
+        self.api = api
+        self.phoneModel = phoneModel
+    }
 
     func loadIfNeeded() async {
         guard phase == .idle else { return }
@@ -133,12 +142,7 @@ final class RecommendationModel {
             replaceSuggestions(with: Self.interleaved(picked, by: \.seedTitle))
             phase = .ready
 
-            let ranking = Task { await rankOnDevice(seeds: seeds) }
-            rankTask = ranking
-            Task {
-                try? await Task.sleep(for: Self.rankTimeout)
-                ranking.cancel()
-            }
+            rankTask = Task { await rankOnDevice() }
         } catch where error.isCancellation {
             // Back to a phase that can load again, not a spinner forever.
             phase = suggestions.isEmpty ? .idle : .ready
@@ -154,30 +158,28 @@ final class RecommendationModel {
         suggestions = new
     }
 
-    /// Let Apple Intelligence reorder and explain, if it's on and ready.
-    private func rankOnDevice(seeds: [CollectionItem]) async {
-        #if canImport(FoundationModels)
-        guard !suggestions.isEmpty, RecommendationEngine.availability == .available else { return }
-        let candidates = suggestions.map {
-            Candidate(id: $0.id, title: $0.result.title, mediaType: $0.mediaType.rawValue,
-                      subtitle: $0.result.subtitle, relatedTo: $0.seedTitle)
+    /// Let the phone's model reorder and explain, if it's on and ready.
+    private func rankOnDevice() async {
+        guard !suggestions.isEmpty, let model = phoneModel() else { return }
+        let unranked = suggestions
+        let lines = unranked.map {
+            "[\($0.mediaType.singular)] \($0.result.title)"
+                + ($0.result.subtitle.map { " · \($0)" } ?? "") + " · related to \($0.seedTitle)"
         }
-        let taste = seeds.map { seed in
-            "\(seed.title) (\(seed.mediaType.singular.lowercased())\(seed.rating.map { ", \($0) stars" } ?? ""))"
-        }.joined(separator: "; ")
-
-        guard let ranked = try? await RecommendationEngine.rank(candidates, taste: taste), !Task.isCancelled else { return }
-        var byID = Dictionary(uniqueKeysWithValues: suggestions.map { ($0.id, $0) })
-        var ordered: [Suggestion] = []
-        for pick in ranked {
-            guard var s = byID.removeValue(forKey: pick.candidateID) else { continue }
-            if !pick.reason.isEmpty { s.reason = pick.reason }
-            ordered.append(s)
+        let ranked = try? await PhonePicker.within(Self.rankTimeout) { [api] in
+            let library = try await Library.load(from: api)
+            return try await PhonePicker.choose(
+                .many, from: lines, question: "Their taste:\n\(library.taste(for: MediaType.allCases, limit: 2_000))",
+                instructions: Self.instructions, using: model)
         }
-        ordered.append(contentsOf: byID.values)   // anything the model skipped
-        suggestions = ordered
+        guard let ranked, !Task.isCancelled else { return }
+        let chosen = Set(ranked.map(\.index))
+        suggestions = ranked.map { choice in
+            var suggestion = unranked[choice.index]
+            if !choice.reason.isEmpty { suggestion.reason = choice.reason }
+            return suggestion
+        } + unranked.indices.filter { !chosen.contains($0) }.map { unranked[$0] }  // anything the model skipped
         rankedOnDevice = true
-        #endif
     }
 
     // MARK: Helpers

@@ -1,0 +1,129 @@
+// PhonePicker.swift
+// Picks from a list with the phone's model, however long the list is.
+//
+// The model only ever sees numbered lines and answers with numbers, so it
+// can't make a title up. A list that's too long for one question is dealt
+// into parts; the model shortlists each part, then picks from the finalists.
+// That way every line gets looked at.
+
+import Foundation
+
+enum PhonePicker {
+    struct Choice: Sendable, Equatable {
+        /// Position in the lines that were passed in.
+        let index: Int
+        /// Empty when the model had nothing useful to say.
+        let reason: String
+    }
+
+    /// More parts than this would take too long.
+    static let maxParts = 4
+
+    /// - Parameters:
+    ///   - lines: Most important first. Only a list past `maxParts` loses any, from the end.
+    ///   - question: What they asked for and what they like. Goes in front of every part.
+    static func choose(
+        _ amount: PhoneModel.Amount, from lines: [String], question: String, instructions: String,
+        using model: PhoneModel
+    ) async throws -> [Choice] {
+        let room = max(500, model.promptLimit - instructions.count - question.count - 100)
+        // Shuffled, because small models favour the top of a list.
+        let order = fitting(lines, Array(lines.indices), room: room * maxParts).shuffled()
+        var finalists = order
+        let parts = split(order, lines: lines, room: room)
+        if parts.count > 1 {
+            var shortlisted: [Int] = []
+            var failure: (any Error)?
+            for part in parts {
+                do {
+                    let numbers = try await model.shortlist(
+                        instructions + " This is one part of a longer list. Give the numbers of the lines that fit best.",
+                        prompt(question, lines: lines, order: part))
+                    shortlisted += valid(numbers, in: part)
+                } catch where !error.isCancellation {
+                    // The model can turn a part down over a single title.
+                    // The others still count.
+                    failure = error
+                }
+                try Task.checkCancellation()
+            }
+            if shortlisted.isEmpty { throw failure ?? PhoneModel.Failure.nothingFit }
+            finalists = fitting(lines, shortlisted.shuffled(), room: room)
+        }
+
+        let picks = try await model.pick(instructions, prompt(question, lines: lines, order: finalists), amount)
+        var seen = Set<Int>()
+        let choices = picks.compactMap { pick -> Choice? in
+            guard finalists.indices.contains(pick.number - 1) else { return nil }
+            let index = finalists[pick.number - 1]
+            return seen.insert(index).inserted ? Choice(index: index, reason: cleaned(pick.reason)) : nil
+        }
+        guard !choices.isEmpty else { throw PhoneModel.Failure.nothingFit }
+        return choices
+    }
+
+    private static func prompt(_ question: String, lines: [String], order: [Int]) -> String {
+        question + "\n\nThe list:\n"
+            + order.enumerated().map { "\($0.offset + 1). \(lines[$0.element])" }.joined(separator: "\n")
+    }
+
+    private static func valid(_ numbers: [Int], in part: [Int]) -> [Int] {
+        var seen = Set<Int>()
+        return numbers.filter { part.indices.contains($0 - 1) && seen.insert($0).inserted }.map { part[$0 - 1] }
+    }
+
+    /// With the number, the dot, the space and the line break.
+    private static func cost(_ line: String) -> Int { line.count + 6 }
+
+    private static func fitting(_ lines: [String], _ order: [Int], room: Int) -> [Int] {
+        var used = 0
+        return Array(order.prefix { used += cost(lines[$0]); return used <= room })
+    }
+
+    private static func split(_ order: [Int], lines: [String], room: Int) -> [[Int]] {
+        var parts: [[Int]] = [[]]
+        var used = 0
+        for index in order {
+            let size = cost(lines[index])
+            if used + size > room, !parts[parts.count - 1].isEmpty {
+                parts.append([])
+                used = 0
+            }
+            parts[parts.count - 1].append(index)
+            used += size
+        }
+        return parts
+    }
+
+    /// Plain text; empty if the model copied a line of the library summary
+    /// instead of writing a sentence.
+    static func cleaned(_ reason: String) -> String {
+        let text = reason.replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return Library.summaryLabels.contains { text.hasPrefix($0 + ":") } ? "" : text
+    }
+
+    /// Runs `work`, but stops waiting at the limit even if the model doesn't
+    /// notice it was cancelled.
+    static func within<T: Sendable>(
+        _ limit: Duration, _ work: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let (results, continuation) = AsyncStream<Result<T, any Error>>.makeStream()
+        let job = Task {
+            do {
+                continuation.yield(.success(try await work()))
+            } catch {
+                continuation.yield(.failure(error))
+            }
+        }
+        let clock = Task {
+            try? await Task.sleep(for: limit)
+            continuation.yield(.failure(PhoneModel.Failure.tooSlow))
+        }
+        defer {
+            job.cancel()
+            clock.cancel()
+        }
+        for await result in results { return try result.get() }
+        throw CancellationError()  // the stream only ends early when we're cancelled
+    }
+}

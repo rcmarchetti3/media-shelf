@@ -173,6 +173,19 @@ struct SavedPicks: Codable, Sendable {
     var picks: [TurntablePick]
     let fallback: Bool
     let message: String?
+    /// True when the phone's own model chose them. Older servers leave it out.
+    var onPhone: Bool? = nil
+}
+
+/// PUT /turntable/picks
+struct PhonePicksUpdate: Encodable, Sendable {
+    struct Pick: Encodable, Sendable {
+        let itemId: UUID
+        let reason: String?
+    }
+
+    let mood: String
+    let picks: [Pick]
 }
 
 struct AskStarted: Codable, Sendable {
@@ -349,6 +362,8 @@ struct SavedWatchPicks: Codable, Sendable {
     let createdAt: Date?
     var picks: [WatchPick]
     let message: String?
+    /// True when the phone's own model chose them. The server never sends it.
+    var onPhone: Bool? = nil
 }
 
 // MARK: - Coming soon (upcoming/router.py)

@@ -30,7 +30,7 @@ enum ServerConfig {
         #endif
     }()
 
-    private static var defaults: UserDefaults {
+    static var defaults: UserDefaults {
         isPretend ? UserDefaults(suiteName: "mediashelf.mock") ?? .standard : .standard
     }
 
