@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { useKidsShelf } from "@/hooks/useKidsShelf";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Home",
   "/search": "Search",
   "/collection": "Shelf",
   "/up-next": "Up Next",
+  "/kids": "Kids",
   "/recommendations": "For You",
   "/turntable": "Turntable",
   "/settings": "Settings",
@@ -32,7 +32,6 @@ const MEDIA_TYPE_LABELS: Record<string, string> = {
 export function usePageTitle(customTitle?: string) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const kidsName = useKidsShelf()?.name;
 
   useEffect(() => {
     let title: string;
@@ -49,12 +48,10 @@ export function usePageTitle(customTitle?: string) {
       } else {
         title = "Shelf";
       }
-    } else if (location.pathname === "/kids" && kidsName) {
-      title = kidsName;
     } else {
       title = ROUTE_TITLES[location.pathname] || "MediaShelf";
     }
 
     document.title = title === "MediaShelf" ? "MediaShelf" : `${title} — MediaShelf`;
-  }, [location.pathname, searchParams, customTitle, kidsName]);
+  }, [location.pathname, searchParams, customTitle]);
 }

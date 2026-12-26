@@ -1079,7 +1079,7 @@ struct KidsAgainstMock {
         try #require(MockFixtures.searchResults.first { $0.title == title })
     }
 
-    @Test("Only admins ask for the shelf, and it carries the server's name")
+    @Test("Only admins ask for the shelf, and a server without one hides it")
     func shelf() async {
         let model = KidsModel(api: freshClient())
         await model.loadShelf(isAdmin: false)
@@ -1087,7 +1087,11 @@ struct KidsAgainstMock {
         #expect(!MockStore.shared.requestLog.contains("GET /kids"))
         await model.loadShelf(isAdmin: true)
         #expect(model.isEnabled)
-        #expect(model.name == "Sam")
+
+        MockStore.shared.discovery { $0.hasKidsShelf = false }
+        let without = KidsModel(api: APIClient(session: MockServer.session()))
+        await without.loadShelf(isAdmin: true)
+        #expect(!without.isEnabled)
     }
 
     @Test("Adding a show downloads it by itself and stays off your own shelf")

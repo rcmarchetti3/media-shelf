@@ -18,6 +18,10 @@ class KidsDownloadError(Exception):
     """The download wasn't started; the message is for the person."""
 
 
+def shelf_enabled() -> bool:
+    return bool(settings.KIDS_TV_FOLDER or settings.KIDS_MOVIE_FOLDER)
+
+
 def folder_for(media_type: str) -> str:
     return settings.KIDS_TV_FOLDER if media_type == "show" else settings.KIDS_MOVIE_FOLDER
 

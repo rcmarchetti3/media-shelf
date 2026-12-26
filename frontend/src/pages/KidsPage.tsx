@@ -33,10 +33,10 @@ export function KidsPage() {
   const shelf = useKidsShelf();
   if (shelf && !shelf.enabled) return <Navigate to="/collection" replace />;
   if (!shelf) return null;
-  return <Shelf name={shelf.name} />;
+  return <Shelf />;
 }
 
-function Shelf({ name }: { name: string }) {
+function Shelf() {
   const [items, setItems] = useState<KidsItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [status, setStatus] = useState<DownloadStatus | null>(null);
@@ -73,7 +73,7 @@ function Shelf({ name }: { name: string }) {
       await removeForKids(item.id);
       setItems((prev) => prev && prev.filter((i) => i.id !== item.id));
       setSelectedId(null);
-      toast.success(`Took "${item.title}" off ${name}'s shelf`);
+      toast.success(`Took "${item.title}" off the Kids shelf`);
     } catch {
       toast.error("Couldn't remove it");
     } finally {
@@ -85,13 +85,13 @@ function Shelf({ name }: { name: string }) {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{name}'s shelf</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Kids</h1>
           <p className="text-muted-foreground">
-            Shows and movies you add here download to {name}'s Plex library.
+            Shows and movies you add here download to the kids' Plex library.
           </p>
         </div>
         <Link to={addPath}>
-          <Button className="w-full sm:w-auto">Add for {name}</Button>
+          <Button className="w-full sm:w-auto">Add for the kids</Button>
         </Link>
       </div>
 
@@ -102,7 +102,7 @@ function Shelf({ name }: { name: string }) {
       </div>
 
       {failed ? (
-        <p className="text-muted-foreground">Couldn't load {name}'s shelf. Try again in a bit.</p>
+        <p className="text-muted-foreground">Couldn't load the Kids shelf. Try again in a bit.</p>
       ) : !items ? (
         <div className="grid grid-cols-3 gap-4 md:grid-cols-6" role="status" aria-label="Loading">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -114,7 +114,7 @@ function Shelf({ name }: { name: string }) {
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-foreground">Nothing here yet.</p>
             <Link to={addPath} className="mt-2 text-sm text-primary hover:underline">
-              Find something for {name}
+              Find something for the kids
             </Link>
           </CardContent>
         </Card>
@@ -131,7 +131,7 @@ function Shelf({ name }: { name: string }) {
                 <DialogDescription>
                   {state === "elsewhere"
                     ? "Already in the main library, so it wasn't downloaded again."
-                    : `On ${name}'s shelf`}
+                    : "On the Kids shelf"}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex gap-4">

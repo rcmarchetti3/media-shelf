@@ -25,7 +25,6 @@ class Admin:
 
 @pytest.fixture(autouse=True)
 def shelf(monkeypatch):
-    monkeypatch.setattr(settings, "KIDS_SHELF_NAME", "Sam")
     monkeypatch.setattr(settings, "KIDS_TV_FOLDER", "sam-tv")
     monkeypatch.setattr(settings, "KIDS_MOVIE_FOLDER", "/media2/sam-movies")
 
@@ -292,13 +291,14 @@ def test_status_is_unknown_when_only_that_service_is_down():
     assert reply["states"] == {str(show.id): "unknown", str(movie.id): "available"}
 
 
-def test_section_is_hidden_without_a_name_and_from_members(monkeypatch):
+def test_section_is_hidden_without_folders_and_from_members(monkeypatch):
     class Member:
         role = "member"
 
-    assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).name == "Sam"
+    assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).enabled is True
     assert asyncio.run(kids_api.kids_shelf(current_user=Member())).enabled is False
-    monkeypatch.setattr(settings, "KIDS_SHELF_NAME", "")
+    monkeypatch.setattr(settings, "KIDS_TV_FOLDER", "")
+    monkeypatch.setattr(settings, "KIDS_MOVIE_FOLDER", "")
     assert asyncio.run(kids_api.kids_shelf(current_user=Admin())).enabled is False
     with pytest.raises(HTTPException):
         kids_api.require_kids_shelf(current_user=Admin())

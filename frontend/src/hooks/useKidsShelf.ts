@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { fetchKidsShelf, type KidsShelf } from "@/lib/kids";
 
-const OFF: KidsShelf = { enabled: false, name: "" };
+const OFF: KidsShelf = { enabled: false };
 
 // The nav and several pages all ask, and it only changes with the server's settings
 let asked: { userId: string; reply: Promise<KidsShelf> } | null = null;

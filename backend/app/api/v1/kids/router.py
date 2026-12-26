@@ -16,7 +16,6 @@ from app.api.v1.downloads.router import (
     get_seerr_client,
     get_sonarr_client,
 )
-from app.config import settings
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app.models.kids_item import KidsItem
@@ -50,7 +49,6 @@ class KidsItemResponse(BaseModel):
 
 class KidsShelfResponse(BaseModel):
     enabled: bool
-    name: str = ""
 
 
 class KidsAddResponse(BaseModel):
@@ -62,7 +60,7 @@ class KidsAddResponse(BaseModel):
 
 
 def require_kids_shelf(current_user: User = Depends(require_admin)) -> User:
-    if not settings.KIDS_SHELF_NAME:
+    if not kids.shelf_enabled():
         raise HTTPException(status_code=404, detail="This section isn't set up")
     return current_user
 
@@ -76,10 +74,8 @@ async def _item(db: AsyncSession, item_id: uuid.UUID) -> KidsItem:
 
 @router.get("/", response_model=KidsShelfResponse)
 async def kids_shelf(current_user: User = Depends(get_current_user)):
-    """Whether to show the section, and what to call it. Anyone may ask; admins get it."""
-    if current_user.role != "admin" or not settings.KIDS_SHELF_NAME:
-        return KidsShelfResponse(enabled=False)
-    return KidsShelfResponse(enabled=True, name=settings.KIDS_SHELF_NAME)
+    """Whether to show the section. Anyone may ask; only admins get it."""
+    return KidsShelfResponse(enabled=current_user.role == "admin" and kids.shelf_enabled())
 
 
 @router.get("/items", response_model=list[KidsItemResponse])
@@ -110,7 +106,7 @@ async def add_item(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail=f"Already on {settings.KIDS_SHELF_NAME}'s shelf")
+        raise HTTPException(status_code=409, detail="Already on the Kids shelf")
     await db.refresh(item)
 
     response = KidsAddResponse(item=KidsItemResponse.model_validate(item))

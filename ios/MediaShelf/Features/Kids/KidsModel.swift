@@ -3,8 +3,7 @@
 // shows added here go to the child's own Plex library by themselves.
 // Replaces frontend/src/lib/kids.ts and the state in KidsPage.tsx.
 //
-// The server decides whether there is one and whose name it carries, and only
-// tells admins.
+// The server decides whether there is one, and only tells admins.
 
 import Foundation
 import Observation
@@ -37,7 +36,6 @@ final class KidsModel {
     }
 
     var isEnabled: Bool { shelf?.enabled == true }
-    var name: String { shelf?.name ?? "" }
 
     func shown(matching search: String) -> [KidsItem] {
         let search = search.trimmingCharacters(in: .whitespaces)
@@ -112,10 +110,10 @@ final class KidsModel {
         let title = added.item.title
         if let error = added.error { return "Added, but the download didn’t start: \(error)" }
         return switch added.state {
-        case .requested: "Downloading “\(title)” for \(name)"
-        case .available: "Added. “\(title)” is already in \(name)’s library"
+        case .requested: "Downloading “\(title)” for the kids"
+        case .available: "Added. “\(title)” is already in the kids’ library"
         case .elsewhere: "Added. “\(title)” is already in the main library, so it wasn’t downloaded again"
-        default: "Added “\(title)” to \(name)’s shelf"
+        default: "Added “\(title)” to the Kids shelf"
         }
     }
 
@@ -125,7 +123,7 @@ final class KidsModel {
             try await api.removeForKids(item.id)
             items.removeAll { $0.id == item.id }
             entries[item.id] = nil
-            notices.say("Took “\(item.title)” off \(name)’s shelf")
+            notices.say("Took “\(item.title)” off the Kids shelf")
             return true
         } catch {
             requestErrors[item.id] = error.localizedDescription

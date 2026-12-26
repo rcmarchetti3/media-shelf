@@ -59,13 +59,13 @@ export function SearchPage() {
   const kids = useKidsShelf();
   if (searchParams.get("for") !== "kids") return <Search key="own" />;
   if (!kids) return null;
-  return kids.enabled ? <Search key="kids" kidsName={kids.name} /> : <Navigate to="/search" replace />;
+  return kids.enabled ? <Search key="kids" forKids /> : <Navigate to="/search" replace />;
 }
 
-function Search({ kidsName }: { kidsName?: string }) {
+function Search({ forKids = false }: { forKids?: boolean }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const tabs = kidsName ? KIDS_TYPES : MEDIA_TABS;
+  const tabs = forKids ? KIDS_TYPES : MEDIA_TABS;
   const requestedTab = toSearchTab(searchParams.get("type") ?? "vinyl");
   const initialTab = tabs.some((t) => t.value === requestedTab) ? requestedTab : tabs[0].value;
   const [query, setQuery] = useState("");
@@ -162,13 +162,13 @@ function Search({ kidsName }: { kidsName?: string }) {
     }
   };
 
-  const handleAddForKids = async (name: string) => {
+  const handleAddForKids = async () => {
     if (!selected) return;
     setIsAdding(true);
     try {
       const added = await addForKids(selected, tab);
       if (added.error) toast.error(`Added, but the download didn't start: ${added.error}`);
-      else toast.success(describeAdded(added, name));
+      else toast.success(describeAdded(added));
       setSelected(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add item");
@@ -180,17 +180,17 @@ function Search({ kidsName }: { kidsName?: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">{kidsName ? `Add for ${kidsName}` : "Search"}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{forKids ? "Add for the kids" : "Search"}</h1>
         <p className="text-muted-foreground">
-          {kidsName
-            ? `Shows and movies start downloading to ${kidsName}'s Plex library when you add them.`
+          {forKids
+            ? "Shows and movies start downloading to the kids' Plex library when you add them."
             : "Find media to add to your collection."}
         </p>
       </div>
 
       <div className="max-w-md">
         <Input
-          placeholder={kidsName ? "Search for a title..." : "Search for titles, artists, authors..."}
+          placeholder={forKids ? "Search for a title..." : "Search for titles, artists, authors..."}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -315,7 +315,7 @@ function Search({ kidsName }: { kidsName?: string }) {
                   )}
                 </div>
               </div>
-              {!kidsName && <div className="grid grid-cols-2 gap-4 pt-2">
+              {!forKids && <div className="grid grid-cols-2 gap-4 pt-2">
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <Select
@@ -364,15 +364,15 @@ function Search({ kidsName }: { kidsName?: string }) {
               </div>}
               <Button
                 className="w-full"
-                onClick={() => (kidsName ? handleAddForKids(kidsName) : handleAdd())}
+                onClick={() => (forKids ? handleAddForKids() : handleAdd())}
                 disabled={isAdding}
               >
                 {isAdding
                   ? "Adding..."
-                  : !kidsName
+                  : !forKids
                     ? "Add to Collection"
                     : tab === "book"
-                      ? `Add to ${kidsName}'s shelf`
+                      ? "Add to the Kids shelf"
                       : "Add and download"}
               </Button>
             </>

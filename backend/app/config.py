@@ -25,9 +25,8 @@ class Settings(BaseSettings):
     SONARR_API_KEY: str = ""
     RADARR_URL: str = ""
     RADARR_API_KEY: str = ""
-    # A child's own section: movies and shows added there download into these folders by
-    # themselves, through Seerr. Empty KIDS_SHELF_NAME hides the section.
-    KIDS_SHELF_NAME: str = ""
+    # The Kids section: movies and shows added there download into these folders by
+    # themselves, through Seerr. Both empty hides the section.
     # Root folders in Sonarr/Radarr: a full path, or just the folder's own name
     KIDS_TV_FOLDER: str = ""
     KIDS_MOVIE_FOLDER: str = ""

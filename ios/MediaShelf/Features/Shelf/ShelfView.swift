@@ -100,7 +100,7 @@ struct ShelfView: View {
     // MARK: Shared pieces
 
     private var title: String {
-        if model.section == .kids { return "\(kids.name)’s shelf" }
+        if model.section == .kids { return "Kids" }
         return model.mediaType?.label ?? (model.section == .upNext ? "Up Next" : "Shelf")
     }
 
@@ -129,7 +129,7 @@ struct ShelfView: View {
         }
         .shelfBackground()
         .searchable(text: $model.searchText,
-                    prompt: model.section == .kids ? "Search \(kids.name)’s shelf" : "Search your shelf")
+                    prompt: model.section == .kids ? "Search the Kids shelf" : "Search your shelf")
         .refreshable {
             if model.section == .kids { return await kids.load() }
             async let items: () = model.refresh()
@@ -147,7 +147,7 @@ struct ShelfView: View {
         Picker("Section", selection: $model.section) {
             Text("Collection").tag(ShelfModel.Section.collection)
             Text("Up Next").tag(ShelfModel.Section.upNext)
-            if kids.isEnabled { Text(kids.name).tag(ShelfModel.Section.kids) }
+            if kids.isEnabled { Text("Kids").tag(ShelfModel.Section.kids) }
         }
         .pickerStyle(.segmented)
         .padding(.horizontal)
@@ -235,7 +235,7 @@ struct ShelfView: View {
     private var filterToolbar: some ToolbarContent {
         if model.section == .kids {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add for \(kids.name)", systemImage: "plus") { isAddingForKids = true }
+                Button("Add for the kids", systemImage: "plus") { isAddingForKids = true }
                     .accessibilityIdentifier("kids.add")
             }
         } else {

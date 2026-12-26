@@ -145,17 +145,16 @@ SEERR_URL=http://<seerr-host>:5055
 SEERR_API_KEY=<Seerr → Settings → General → API Key>
 ```
 
-### A shelf for a child (optional)
+### A Kids shelf (optional)
 
-Give a child their own section on the Shelf page. Movies and shows you add there download by themselves into the child's own folders, so they land in the child's Plex library instead of yours. Books can go on the shelf too, without a download. Nothing here counts in your collection, Year in Review or recommendations, and only admin accounts see it.
+Adds a **Kids** section to the Shelf page. Movies and shows you add there download by themselves into their own folders, so they land in a kids' Plex library instead of yours. Books can go on the shelf too, without a download. Nothing here counts in your collection, Year in Review or recommendations, and only admin accounts see it.
 
 ```env
-KIDS_SHELF_NAME=Sam
-KIDS_TV_FOLDER=sam-tv        # a root folder in Sonarr: its name, or its full path
-KIDS_MOVIE_FOLDER=sam-movies # the same in Radarr
+KIDS_TV_FOLDER=kids-tv        # a root folder in Sonarr: its name, or its full path
+KIDS_MOVIE_FOLDER=kids-movies # the same in Radarr
 ```
 
-It needs the Seerr settings above, plus `SONARR_URL`, `SONARR_API_KEY`, `RADARR_URL` and `RADARR_API_KEY`. Sonarr and Radarr keep each title in one folder, so something already in your main library is marked *In main library* and isn't downloaded again. If the child's folder can't be found, nothing is requested. Removing a title from the shelf leaves its files alone.
+It needs the Seerr settings above, plus `SONARR_URL`, `SONARR_API_KEY`, `RADARR_URL` and `RADARR_API_KEY`. Sonarr and Radarr keep each title in one folder, so something already in your main library is marked *In main library* and isn't downloaded again. If the kids' folder can't be found, nothing is requested. Removing a title from the shelf leaves its files alone.
 
 ### Fixing stuck downloads (optional)
 

@@ -451,10 +451,9 @@ struct DownloadRequested: Codable, Sendable {
 
 // MARK: - The child's shelf (kids/router.py). Admin only.
 
-/// Whether there is one, and whose. Both come from the server's settings.
+/// Whether the server has folders set for it.
 struct KidsShelf: Codable, Sendable, Equatable {
     let enabled: Bool
-    let name: String
 }
 
 struct KidsItem: Codable, Identifiable, Sendable, Hashable {

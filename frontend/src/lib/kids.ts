@@ -2,8 +2,8 @@ import { apiFetch } from "./api";
 import type { DownloadState, DownloadStatus } from "./downloads";
 import type { MediaType, SearchResult } from "./types";
 
-/** The child's own section, named in the server's settings. */
-export type KidsShelf = { enabled: boolean; name: string };
+/** The Kids section, on when the server has folders set for it. */
+export type KidsShelf = { enabled: boolean };
 
 export type KidsItem = {
   id: string;
@@ -51,15 +51,15 @@ export function downloadForKids(id: string): Promise<{ state: DownloadState }> {
 }
 
 /** What to say after adding a title. */
-export function describeAdded({ item, state }: KidsAdded, name: string): string {
+export function describeAdded({ item, state }: KidsAdded): string {
   switch (state) {
     case "requested":
-      return `Downloading "${item.title}" for ${name}`;
+      return `Downloading "${item.title}" for the kids`;
     case "available":
-      return `Added. "${item.title}" is already in ${name}'s library`;
+      return `Added. "${item.title}" is already in the kids' library`;
     case "elsewhere":
       return `Added. "${item.title}" is already in the main library, so it wasn't downloaded again`;
     default:
-      return `Added "${item.title}" to ${name}'s shelf`;
+      return `Added "${item.title}" to the Kids shelf`;
   }
 }

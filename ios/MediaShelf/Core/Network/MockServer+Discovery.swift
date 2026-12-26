@@ -21,8 +21,7 @@ struct MockDiscovery {
     /// Records with a digital copy on the way. Anything missing is `.none`.
     var copies: [UUID: DownloadState] = [:]
     var customFields: [CustomField] = []
-    /// Empty name: the server has no child's shelf.
-    var kidsName = "Sam"
+    var hasKidsShelf = true
     var kids: [KidsItem] = []
     /// Titles the main library already has, by external id.
     var mainLibrary: Set<String> = []
@@ -198,7 +197,7 @@ extension MockRouter {
         let parts = path.split(separator: "/").map(String.init)
         let id = parts.count > 2 ? UUID(uuidString: parts[2]) : nil
         return store.discovery { state in
-            if parts.count == 1 { return ok(KidsShelf(enabled: !state.kidsName.isEmpty, name: state.kidsName)) }
+            if parts.count == 1 { return ok(KidsShelf(enabled: state.hasKidsShelf)) }
             switch (method, parts[1], parts.count) {
             case ("GET", "items", 2):
                 return ok(state.kids)
@@ -213,7 +212,7 @@ extension MockRouter {
                       let externalID = json["external_id"]?.displayString, let title = json["title"]?.displayString
                 else { return error(422, "media_type, external_id and title are required") }
                 guard !state.kids.contains(where: { $0.externalId == externalID && $0.mediaType == type }) else {
-                    return error(409, "Already on \(state.kidsName)'s shelf")
+                    return error(409, "Already on the Kids shelf")
                 }
                 var metadata: [String: JSONValue] = [:]
                 if case .object(let sent)? = json["metadata"] { metadata = sent }
