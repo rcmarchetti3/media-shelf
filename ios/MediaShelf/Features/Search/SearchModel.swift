@@ -13,7 +13,7 @@ import Observation
 @Observable
 final class SearchModel {
     var query = "" { didSet { if query != oldValue { debouncedSearch() } } }
-    var mediaType: MediaType = .vinyl { didSet { if mediaType != oldValue { debouncedSearch() } } }
+    var mediaType: MediaType { didSet { if mediaType != oldValue { debouncedSearch() } } }
 
     private(set) var results: [SearchResult] = []
     /// How many the catalog has, which can be more than are loaded.
@@ -32,8 +32,14 @@ final class SearchModel {
 
     private var task: Task<Void, Never>?
     private let api: APIClient
+    /// Off for the child's shelf, which has nothing to do with yours.
+    private let marksOwned: Bool
 
-    init(api: APIClient = .shared) { self.api = api }
+    init(api: APIClient = .shared, mediaType: MediaType = .vinyl, marksOwned: Bool = true) {
+        self.api = api
+        self.marksOwned = marksOwned
+        self.mediaType = mediaType
+    }
 
     /// True if the result is on the shelf, whether it was there before this
     /// session or was just added.
@@ -116,7 +122,7 @@ final class SearchModel {
     /// Pages through the shelf once and remembers every external id. Shared
     /// across concurrent searches so it only runs one time.
     private func loadOwnedIfNeeded() async {
-        if ownedKeys != nil { return }
+        if ownedKeys != nil || !marksOwned { return }
         if let ownedTask { return await ownedTask.value }
         let t = Task { [api] in
             var keys = Set<String>()

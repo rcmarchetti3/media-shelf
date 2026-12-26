@@ -9,6 +9,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { SearchPage } from "@/pages/SearchPage";
 import { CollectionPage } from "@/pages/CollectionPage";
 import { ItemDetailPage } from "@/pages/ItemDetailPage";
+import { KidsPage } from "@/pages/KidsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { TurntablePage } from "@/pages/TurntablePage";
 import { RecommendationsPage } from "@/pages/RecommendationsPage";
@@ -61,6 +62,7 @@ function App() {
               <Route path="/search" element={<SearchPage />} />
               <Route path="/collection" element={<CollectionPage key="collection" />} />
               <Route path="/up-next" element={<CollectionPage key="up-next" section="up-next" />} />
+              <Route path="/kids" element={<KidsPage />} />
               <Route path="/turntable" element={<TurntablePage />} />
               <Route path="/recommendations" element={<RecommendationsPage />} />
               <Route path="/collection/:id" element={<ItemDetailPage />} />

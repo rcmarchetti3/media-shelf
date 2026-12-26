@@ -17,11 +17,11 @@ export function TabBar() {
   return (
     <nav aria-label="Main" className="tab-bar glass-float md:hidden">
       {tabs.map((tab) => {
-        // Up Next is the other half of the Shelf tab
+        // Up Next and the child's section are parts of the Shelf tab
         const active =
           tab.path === "/"
             ? pathname === "/"
-            : pathname.startsWith(tab.path) || (tab.path === "/collection" && pathname === "/up-next");
+            : pathname.startsWith(tab.path) || (tab.path === "/collection" && ["/up-next", "/kids"].includes(pathname));
         return (
           <Link
             key={tab.path}

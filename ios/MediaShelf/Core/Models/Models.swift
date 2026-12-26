@@ -420,7 +420,9 @@ struct ServicesUpdate: Encodable, Sendable {
 
 /// Where an Up Next movie or show stands in Seerr and the download queue.
 enum DownloadState: String, Codable, Sendable {
-    case none, requested, downloading, stuck, available, unknown, unavailable
+    /// `elsewhere` is only for the child's shelf: it's already in the main
+    /// library, so it wasn't downloaded again.
+    case none, requested, downloading, stuck, available, elsewhere, unknown, unavailable
 
     /// Can still change on its own, so it's worth checking again.
     var isActive: Bool { self == .requested || self == .downloading || self == .stuck }
@@ -445,6 +447,46 @@ struct DownloadStatusResponse: Codable, Sendable {
 
 struct DownloadRequested: Codable, Sendable {
     let state: DownloadState
+}
+
+// MARK: - The child's shelf (kids/router.py). Admin only.
+
+/// Whether there is one, and whose. Both come from the server's settings.
+struct KidsShelf: Codable, Sendable, Equatable {
+    let enabled: Bool
+    let name: String
+}
+
+struct KidsName: Encodable, Sendable {
+    let name: String
+}
+
+struct KidsItem: Codable, Identifiable, Sendable, Hashable {
+    let id: UUID
+    let mediaType: MediaType
+    let externalId: String
+    let title: String
+    let imageUrl: String?
+    let metadata: [String: JSONValue]
+    let addedAt: Date
+
+    var imageURL: URL? { imageUrl.flatMap(URL.init(string:)) }
+}
+
+struct KidsItemCreate: Encodable, Sendable {
+    let mediaType: MediaType
+    let externalId: String
+    let title: String
+    let imageUrl: String?
+    let metadata: [String: JSONValue]
+}
+
+struct KidsAdded: Codable, Sendable {
+    let item: KidsItem
+    /// Nil for books, which have nothing to download.
+    let state: DownloadState?
+    /// Why the download didn't start. The title is on the shelf either way.
+    let error: String?
 }
 
 /// Digital copies of records (digital_copies/router.py) report the same

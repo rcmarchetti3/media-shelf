@@ -26,16 +26,10 @@ final class ShelfModel {
     }
 
     /// What you have, and what you want. A title moves from one to the other
-    /// when its status changes.
-    enum Section: CaseIterable {
-        case collection, upNext
-
-        var label: String {
-            switch self {
-            case .collection: "Collection"
-            case .upNext: "Up Next"
-            }
-        }
+    /// when its status changes. The child's shelf is a list of its own, which
+    /// KidsModel loads.
+    enum Section {
+        case collection, upNext, kids
     }
 
     // Filters. Setting any of these reloads from page 1.
@@ -121,6 +115,7 @@ final class ShelfModel {
     }
 
     private func load(reset: Bool) async {
+        guard section != .kids else { return }
         if reset { page = 1; hasMore = true }
         isLoading = true
         defer { isLoading = false }

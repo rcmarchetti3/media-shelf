@@ -242,6 +242,44 @@ actor APIClient {
         try await send(.post, "/downloads/fix/\(jobID)/apply")
     }
 
+    // MARK: - The child's shelf (kids/router.py). Admin only, except the first.
+
+    /// GET /kids/
+    func kidsShelf() async throws -> KidsShelf {
+        try await send(.get, "/kids/")
+    }
+
+    /// PUT /kids/name. Blank goes back to the server's name for it.
+    func renameKidsShelf(_ name: String) async throws -> KidsShelf {
+        try await send(.put, "/kids/name", body: KidsName(name: name))
+    }
+
+    /// GET /kids/items
+    func kidsItems() async throws -> [KidsItem] {
+        try await send(.get, "/kids/items")
+    }
+
+    /// POST /kids/items. Movies and shows start downloading by themselves.
+    func addForKids(_ item: KidsItemCreate) async throws -> KidsAdded {
+        try await send(.post, "/kids/items", body: item)
+    }
+
+    /// DELETE /kids/items/{id}. The download and its files stay.
+    func removeForKids(_ id: UUID) async throws {
+        try await sendVoid(.delete, "/kids/items/\(id.uuidString.lowercased())")
+    }
+
+    /// POST /kids/items/{id}/download. Tries again after a request that failed.
+    func downloadForKids(_ id: UUID) async throws -> DownloadState {
+        let reply: DownloadRequested = try await send(.post, "/kids/items/\(id.uuidString.lowercased())/download")
+        return reply.state
+    }
+
+    /// GET /kids/status
+    func kidsStatus() async throws -> DownloadStatusResponse {
+        try await send(.get, "/kids/status")
+    }
+
     // MARK: - Digital copies (digital_copies/router.py). Admin only.
 
     /// POST /digital-copies/status

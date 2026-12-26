@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { apiFetch, ApiError } from "@/lib/api";
+import { KidsNameCard } from "@/components/KidsNameCard";
 import { PasskeysCard } from "@/components/PasskeysCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -235,6 +236,7 @@ export function SettingsPage() {
         {isAdmin && (
           <TabsContent value="admin" className="space-y-6">
             <AdminPanel />
+            <KidsNameCard />
             <CustomFieldsPanel />
           </TabsContent>
         )}

@@ -17,6 +17,7 @@ import SwiftUI
 struct AppTabView: View {
     @Environment(AppRouter.self) private var router
     @State private var downloads = DownloadsModel()
+    @State private var kids = KidsModel()
 
     var body: some View {
         @Bindable var router = router
@@ -38,5 +39,6 @@ struct AppTabView: View {
             }
         }
         .environment(downloads)
+        .environment(kids)
     }
 }

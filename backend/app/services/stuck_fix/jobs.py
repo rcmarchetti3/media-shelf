@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.config import settings
 from app.models.collection_item import CollectionItem
+from app.models.kids_item import KidsItem
 from app.services.external.arr import ArrClient, ArrError
 from app.services.external.claude import claude_client
 from app.services.stuck_fix import agent, claude_code
@@ -89,7 +90,7 @@ def _owned(job_id: str, user_id) -> dict | None:
     return job
 
 
-async def _context(item: CollectionItem, service: str, arr: ArrClient) -> dict:
+async def _context(item: CollectionItem | KidsItem, service: str, arr: ArrClient) -> dict:
     include = "includeSeries" if service == "sonarr" else "includeMovie"
     key = "series" if service == "sonarr" else "movie"
     queue = await arr.get_json("/api/v3/queue", {"pageSize": "1000", include: "true"})
@@ -107,7 +108,7 @@ async def _context(item: CollectionItem, service: str, arr: ArrClient) -> dict:
     }
 
 
-async def _investigate(job: dict, item: CollectionItem, arrs: dict, investigate_fn) -> None:
+async def _investigate(job: dict, item: CollectionItem | KidsItem, arrs: dict, investigate_fn) -> None:
     service = SERVICE_FOR_TYPE[item.media_type]
     try:
         context = await _context(item, service, arrs[service])
@@ -152,7 +153,7 @@ async def _command_outcome(arr, payload) -> tuple[bool, str | None]:
     return True, f"Still running in {arr.kind.capitalize()}; check back in a bit."
 
 
-def start_fix(user_id, item: CollectionItem, arrs: dict | None = None, investigate_fn=None) -> str:
+def start_fix(user_id, item: CollectionItem | KidsItem, arrs: dict | None = None, investigate_fn=None) -> str:
     _expire()
     job_id = str(uuid.uuid4())
     job = {

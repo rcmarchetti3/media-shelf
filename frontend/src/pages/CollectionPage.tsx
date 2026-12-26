@@ -1,7 +1,7 @@
-import { Segmented } from "@/components/Segmented";
+import { ShelfSections } from "@/components/ShelfSections";
 import { NavIcon } from "@/components/NavIcon";
 import { useEffect, useState, useCallback } from "react";
-import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -95,7 +95,6 @@ function findLabel(options: { value: string; label: string }[], value: string): 
 
 
 export function CollectionPage({ section = "collection" }: { section?: CollectionSection }) {
-  const navigate = useNavigate();
   const copy = SECTION_COPY[section];
   const scrollKey = `${section}-scroll`;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -295,16 +294,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         </Link>
       </div>
 
-      {/* Two halves of the Shelf tab, like the iPhone app */}
-      <Segmented
-        label="Section"
-        value={section}
-        options={[
-          { value: "collection", label: "Collection" },
-          { value: "up-next", label: "Up Next" },
-        ]}
-        onChange={(next: CollectionSection) => navigate(next === "up-next" ? "/up-next" : "/collection")}
-      />
+      <ShelfSections value={section} />
 
       {showComingSoon && <ComingSoonShelf key={mediaType} mediaType={mediaType} onAdded={fetchItems} />}
 

@@ -64,7 +64,7 @@ struct RecordCard: View {
             }
         case .stuck:
             copyLabel("Digital copy stuck. Check Lidarr's queue.", symbol: "exclamationmark.triangle")
-        case .none, .unknown, .unavailable:
+        case .none, .elsewhere, .unknown, .unavailable:
             Button(model.isMatching ? "Matching…" : "Get digital copy", systemImage: "arrow.down.circle") {
                 Task { await model.requestCopy(of: item, onChange: onChange) }
             }

@@ -27,6 +27,14 @@ class Progress:
     timeleft: str | None
 
 
+@dataclass(frozen=True)
+class LibraryEntry:
+    """A series or movie Sonarr/Radarr already manages."""
+
+    path: str
+    has_files: bool
+
+
 def _seconds(timeleft: str | None) -> float:
     """'1.02:03:04' (days.hh:mm:ss) or '02:03:04' → seconds; unknown sorts first."""
     if not timeleft:
@@ -111,6 +119,20 @@ class ArrClient:
         except (ValueError, TypeError, AttributeError) as exc:
             # e.g. a login page or SPA fallback returned instead of the API
             raise ArrError(f"{self.kind} queue was not understood: {exc}") from exc
+
+    async def library(self) -> dict[str, LibraryEntry]:
+        """Everything in Sonarr/Radarr by TMDB ID, with the folder each title lives in."""
+        records = await self.get_json("/api/v3/series" if self.kind == "sonarr" else "/api/v3/movie")
+        if not isinstance(records, list):
+            raise ArrError(f"{self.kind} library was not understood")
+        result = {}
+        for record in records:
+            if not record.get("tmdbId"):
+                continue
+            files = (record.get("statistics") or {}).get("episodeFileCount") or 0
+            has_files = files > 0 if self.kind == "sonarr" else bool(record.get("hasFile"))
+            result[str(record["tmdbId"])] = LibraryEntry(record.get("path") or "", has_files)
+        return result
 
     # --- Generic access for the stuck-download fixer (paths are vetted by stuck_fix.policy) ---
 
