@@ -101,8 +101,11 @@ extension PhoneModel {
 
     /// Nil when this phone can't run the model, Apple Intelligence is off, or
     /// it's still downloading. Always nil under tests and the mock server.
-    static var current: PhoneModel? {
-        guard !ServerConfig.isPretend, SystemLanguageModel.default.isAvailable else { return nil }
+    static var current: PhoneModel? { ServerConfig.isPretend ? nil : live }
+
+    /// The real model, wherever this runs.
+    static var live: PhoneModel? {
+        guard SystemLanguageModel.default.isAvailable else { return nil }
         let room = max(1_000, SystemLanguageModel.default.contextSize - answerTokens)
         return PhoneModel(
             promptLimit: room * charactersPerToken,
