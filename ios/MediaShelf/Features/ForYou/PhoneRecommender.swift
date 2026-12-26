@@ -11,10 +11,10 @@ struct PhoneRecommendations: Codable, Sendable {
 }
 
 enum PhoneRecommender {
-    /// Film and TV come from TMDB through the server. The other catalogs have
-    /// no "more like this", so the model names titles and a search checks them.
+    /// Film and TV come from TMDB through the server, and records from a
+    /// search for artists they love. For the rest the model names titles and
+    /// a search checks them.
     private static let named: [(type: MediaType, ask: String)] = [
-        (.vinyl, "albums on vinyl, with the artist"),
         (.book, "books, with the author"),
         (.audiobook, "audiobooks, with the author"),
         (.game, "video games, with the developer"),
@@ -28,8 +28,8 @@ enum PhoneRecommender {
         """
     private static let choosing = """
         You pick recommendations for a collector, by number, from titles they don't have. Vary the kinds of \
-        media. Each reason is one short, complete sentence in your own words to them as "you", saying why they'd enjoy it, naming \
-        a title they own and loved that it resembles. Never copy lines from their taste. Plain text.
+        media. Each reason is one short, complete sentence in your own words to them as "you", saying why they'd enjoy it. \
+        If its line says what it's similar to, mention that title. Otherwise name no other title. Never copy lines from their taste. Plain text.
         """
 
     static func recommend(
@@ -56,6 +56,7 @@ enum PhoneRecommender {
             }
             found += new
         }
+        found += try await catalog.more(from: library, of: .vinyl)
         found += catalog.candidates
         guard !found.isEmpty else { throw PhoneModel.Failure.nothingFit }
 

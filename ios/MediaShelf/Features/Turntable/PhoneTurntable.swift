@@ -72,20 +72,25 @@ enum PhoneTurntable {
         func labels(_ record: TurntableRecord) -> [String] {
             details[record.id].map { $0.styles.isEmpty ? $0.genres : $0.styles } ?? []
         }
+        func sound(_ record: TurntableRecord) -> [String] {
+            details[record.id].map { $0.genres + $0.styles } ?? []
+        }
         let suits: Set<String>
+        var heard = labels
         if let known = sounds[mood.lowercased()] {
             suits = Set(known.map { $0.lowercased() })
         } else {
             // Any other mood: which of the sounds on this shelf go with it?
-            let all = Array(Set(shelf.flatMap(labels))).sorted()
+            let all = Array(Set(shelf.flatMap(sound))).sorted()
             guard all.count > enough else { return shelf }
             let chosen = try? await PhonePicker.shortlist(
                 all, question: "Which of these kinds of music fit this mood: \(mood)?",
                 instructions: "You know music well. Choose the kinds of music that fit a mood.", using: model)
             try Task.checkCancellation()
+            heard = sound
             suits = Set((chosen ?? []).map { all[$0].lowercased() })
         }
-        let fits = shelf.filter { labels($0).contains { suits.contains($0.lowercased()) } }
+        let fits = shelf.filter { heard($0).contains { suits.contains($0.lowercased()) } }
         guard fits.count >= enough else { return shelf }
         return Array(fits.prefix(most - mostUnlabelled)) + shelf.filter { labels($0).isEmpty }.prefix(mostUnlabelled)
     }

@@ -659,10 +659,7 @@ struct PicksOnThePhone {
     @Test("Recommendations are made on the phone, and one you wave off stays gone")
     func recommendations() async throws {
         let api = freshClient()
-        let pretend = PretendModel(titles: [
-            .init(title: "In Rainbows", creator: "Radiohead", year: 2007),
-            .init(title: "Rumours", creator: "Fleetwood Mac", year: 1977),
-        ])
+        let pretend = PretendModel()
         let model = ServerPicksModel(api: api, phoneModel: { pretend.model() })
         await model.load()
         #expect(!model.onPhone)
@@ -670,15 +667,18 @@ struct PicksOnThePhone {
         #expect(model.onPhone)
         #expect(!model.isRefreshing)
         #expect(requests("POST /recommendations/refresh") == 0)
-        #expect(Set(model.response?.recommendations.map(\.title) ?? []) == ["Radiohead - In Rainbows", "Dark Matter"])
+        let titles = Set(model.response?.recommendations.map(\.title) ?? [])
+        #expect(titles == ["Fleetwood Mac - Tusk", "Fleetwood Mac - Tango in the Night", "Dark Matter"],
+                "Records by artists you love, without the one you own")
 
         let show = try #require(model.response?.recommendations.first { $0.mediaType == .show })
         await model.dismiss(show, as: .notInterested)
         let later = ServerPicksModel(api: api)
         await later.load()
-        #expect(later.response?.recommendations.map(\.title) == ["Radiohead - In Rainbows"])
+        #expect(later.response?.recommendations.contains { $0.id == show.id } == false)
+        #expect(later.response?.recommendations.count == 2)
         await model.notices.undoCurrent()
-        #expect(model.response?.recommendations.count == 2)
+        #expect(model.response?.recommendations.count == 3)
     }
 
     @Test("Signing out clears picks made on the phone")

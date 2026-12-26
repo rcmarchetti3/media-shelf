@@ -35,7 +35,7 @@ struct CatalogCandidate: Codable, Sendable, Identifiable {
 
     var id: String { "\(mediaType.rawValue):\(externalId)" }
 
-    init(_ result: SearchResult, as type: MediaType) {
+    init(_ result: SearchResult, as type: MediaType, because: String? = nil) {
         externalId = result.externalId
         mediaType = type
         title = result.title
@@ -43,7 +43,7 @@ struct CatalogCandidate: Codable, Sendable, Identifiable {
         imageUrl = result.imageUrl
         year = result.year
         metadata = result.metadata
-        because = nil
+        self.because = because
         upcoming = nil
     }
 
@@ -108,6 +108,43 @@ struct PhoneCatalog: Sendable {
             found.append(CatalogCandidate(match, as: type))
         }
         return found
+    }
+
+    /// More from the people who made what they love, a few titles from each.
+    /// For records, where the model only names albums they own or made up ones.
+    func more(from library: Library, of type: MediaType) async throws -> [CatalogCandidate] {
+        let kept = library.items.filter {
+            $0.mediaType == type && $0.isOwned && $0.itemStatus != .lettingGo && $0.itemStatus != .dropped
+        }
+        let loved = kept.filter { ($0.rating ?? 0) >= 4 || $0.isFavorite }
+        var seeds: [String: CollectionItem] = [:]
+        // Loved ones first; the rest only fill in when few are rated.
+        for item in loved.shuffled() + (loved.count < Self.seeds ? kept.shuffled() : []) {
+            let name = Self.maker(of: item)
+            if !name.isEmpty, name != "Various", seeds[name] == nil, seeds.count < Self.seeds { seeds[name] = item }
+        }
+        var found: [CatalogCandidate] = []
+        var titles = Set<String>()
+        for (name, seed) in seeds {
+            try Task.checkCancellation()
+            guard let results = try? await search(type, name) else { continue }
+            // Discogs lists every pressing, so one of each title.
+            found += results.filter {
+                " \(Self.normalized($0.title)) ".contains(" \(Self.normalized(name)) ")
+                    && !isKnown(type, id: $0.externalId, title: $0.title)
+                    && titles.insert(Self.normalized($0.title)).inserted
+            }.prefix(Self.perSeed).map { CatalogCandidate($0, as: type, because: seed.title) }
+        }
+        return found
+    }
+
+    private static let seeds = 5, perSeed = 3
+
+    /// The artist, from the front of "Artist - Title" when nothing else says.
+    private static func maker(of item: CollectionItem) -> String {
+        if !item.creator.isEmpty { return item.creator }
+        let parts = item.title.components(separatedBy: " - ")
+        return parts.count > 1 ? parts[0] : ""
     }
 
     private func isKnown(_ type: MediaType, id: String?, title: String) -> Bool {

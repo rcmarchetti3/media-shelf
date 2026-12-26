@@ -17,8 +17,8 @@ enum PhoneWatch {
     private static let tasteLimit = 1_200
 
     private static let rules = """
-        Fit the request first. Give each pick one short sentence on why it fits, in your own words, naming a \
-        title they loved when that helps. Speak to them as "you". Plain text.
+        Fit the request first. Give each pick one short sentence on why it fits, in your own words, going by \
+        what its line says. Only mention another title if the line says it's similar to it. Speak to them as "you". Plain text.
         """
     private static let fromList = """
         You help someone choose what to watch next from a list of what they already have lined up. Pick by \
