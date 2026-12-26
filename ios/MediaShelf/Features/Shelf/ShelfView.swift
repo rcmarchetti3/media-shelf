@@ -7,8 +7,8 @@
 // folding or unfolding the phone keeps the item open.
 //
 // A switch at the top flips between Collection and Up Next, which are two
-// pages on the web. Movies, TV Shows, and Documentaries open with a Coming
-// soon shelf.
+// pages on the web, and the child's shelf when the server has one. Movies,
+// TV Shows, and Documentaries open with a Coming soon shelf.
 //
 // Filters live in the toolbar as menus, and the media type also gets a row
 // of brass chips at the top of the shelf so switching sections is one tap.
@@ -23,6 +23,8 @@ struct ShelfView: View {
     @State private var model = ShelfModel()
     @AppStorage("shelf.showsList") private var showsList = false
     @State private var comingSoon = ComingSoonModel()
+    @State private var kids = KidsModel()
+    @State private var isAddingForKids = false
     @Environment(DownloadsModel.self) private var downloads
     @State private var path: [UUID] = []
     @State private var handledRequestID: UUID?
@@ -41,6 +43,9 @@ struct ShelfView: View {
                 if let type = model.upcomingType { await comingSoon.show(type) }
             }
             .task(id: downloadIDs) { await downloads.watch(downloadIDs) }
+            .task(id: auth.user?.isAdmin) { await kids.loadShelf(isAdmin: auth.user?.isAdmin == true) }
+            .task(id: model.section) { if model.section == .kids { await kids.watch() } }
+            .sheet(isPresented: $isAddingForKids) { KidsSearchView(model: kids) }
     }
 
     /// The titles whose download state goes on their cover. Only admins may ask.
@@ -95,7 +100,8 @@ struct ShelfView: View {
     // MARK: Shared pieces
 
     private var title: String {
-        model.mediaType?.label ?? (model.section == .upNext ? "Up Next" : "Shelf")
+        if model.section == .kids { return "\(kids.name)’s shelf" }
+        return model.mediaType?.label ?? (model.section == .upNext ? "Up Next" : "Shelf")
     }
 
     /// "127 records · Owned", in the heading face.
@@ -114,61 +120,80 @@ struct ShelfView: View {
 
     private var grid: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Picker("Section", selection: $model.section) {
-                    ForEach(ShelfModel.Section.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .accessibilityIdentifier("shelf.section")
-                typeChips
-                if model.upcomingType != nil {
-                    ComingSoonShelf(model: comingSoon,
-                                    onAdded: { if model.section == .upNext { model.reload() } },
-                                    onOpen: open)
-                }
-                if let countLine {
-                    Text(countLine)
-                        .font(Theme.heading(.title3, weight: .semibold))
-                        .foregroundStyle(Theme.foreground)
-                        .accessibilityIdentifier("shelf.count")
-                        .padding(.horizontal)
-                        .contentTransition(.numericText())
-                        .animation(.default, value: model.total)
-                }
-            }
-            .padding(.top, 8)
-            .padding(.bottom, 4)
-
-            let shownDownloads = model.section == .upNext ? downloads.entries : [:]
-            if showsList {
-                ShelfList(items: model.items, onSelect: { open($0.id) },
-                          onReachEnd: model.loadMoreIfNeeded(current:), downloads: shownDownloads)
+            sectionPicker
+            if model.section == .kids {
+                KidsShelfView(model: kids, searchText: model.searchText) { isAddingForKids = true }
             } else {
-                ShelfGrid(items: model.items, onSelect: { open($0.id) },
-                          onReachEnd: model.loadMoreIfNeeded(current:),
-                          zoomNamespace: coverZoom, downloads: shownDownloads)
+                ownShelf
             }
-
-            if model.isLoading {
-                ProgressView().padding()
-            }
-            // Below a Coming soon shelf there's no middle of the screen to
-            // center on, so the empty message scrolls with everything else.
-            if model.upcomingType != nil { emptyState.padding(.top, 24) }
         }
         .shelfBackground()
-        .searchable(text: $model.searchText, prompt: "Search your shelf")
+        .searchable(text: $model.searchText,
+                    prompt: model.section == .kids ? "Search \(kids.name)’s shelf" : "Search your shelf")
         .refreshable {
+            if model.section == .kids { return await kids.load() }
             async let items: () = model.refresh()
             if model.upcomingType != nil { await comingSoon.load() }
             await downloads.refresh(downloadIDs)
             await items
         }
-        .noticeBar(comingSoon.notices, screen: "shelf")
+        .noticeBar(model.section == .kids ? kids.notices : comingSoon.notices, screen: "shelf")
         .overlay {
-            if model.upcomingType == nil { emptyState }
+            if model.upcomingType == nil, model.section != .kids { emptyState }
         }
+    }
+
+    private var sectionPicker: some View {
+        Picker("Section", selection: $model.section) {
+            Text("Collection").tag(ShelfModel.Section.collection)
+            Text("Up Next").tag(ShelfModel.Section.upNext)
+            if kids.isEnabled { Text(kids.name).tag(ShelfModel.Section.kids) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .accessibilityIdentifier("shelf.section")
+        .padding(.top, 8)
+    }
+
+    /// Collection and Up Next.
+    @ViewBuilder
+    private var ownShelf: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            typeChips
+            if model.upcomingType != nil {
+                ComingSoonShelf(model: comingSoon,
+                                onAdded: { if model.section == .upNext { model.reload() } },
+                                onOpen: open)
+            }
+            if let countLine {
+                Text(countLine)
+                    .font(Theme.heading(.title3, weight: .semibold))
+                    .foregroundStyle(Theme.foreground)
+                    .accessibilityIdentifier("shelf.count")
+                    .padding(.horizontal)
+                    .contentTransition(.numericText())
+                    .animation(.default, value: model.total)
+            }
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+
+        let shownDownloads = model.section == .upNext ? downloads.entries : [:]
+        if showsList {
+            ShelfList(items: model.items, onSelect: { open($0.id) },
+                      onReachEnd: model.loadMoreIfNeeded(current:), downloads: shownDownloads)
+        } else {
+            ShelfGrid(items: model.items, onSelect: { open($0.id) },
+                      onReachEnd: model.loadMoreIfNeeded(current:),
+                      zoomNamespace: coverZoom, downloads: shownDownloads)
+        }
+
+        if model.isLoading {
+            ProgressView().padding()
+        }
+        // Below a Coming soon shelf there's no middle of the screen to
+        // center on, so the empty message scrolls with everything else.
+        if model.upcomingType != nil { emptyState.padding(.top, 24) }
     }
 
     @ViewBuilder
@@ -208,6 +233,18 @@ struct ShelfView: View {
 
     @ToolbarContentBuilder
     private var filterToolbar: some ToolbarContent {
+        if model.section == .kids {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add for \(kids.name)", systemImage: "plus") { isAddingForKids = true }
+                    .accessibilityIdentifier("kids.add")
+            }
+        } else {
+            ownShelfToolbar
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var ownShelfToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu("Type", systemImage: model.mediaType?.symbol ?? "square.grid.2x2") {
                 Picker("Type", selection: $model.mediaType) {

@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     SONARR_API_KEY: str = ""
     RADARR_URL: str = ""
     RADARR_API_KEY: str = ""
+    # A child's own section: movies and shows added there download into these folders by
+    # themselves, through Seerr. Empty KIDS_SHELF_NAME hides the section.
+    KIDS_SHELF_NAME: str = ""
+    # Root folders in Sonarr/Radarr: a full path, or just the folder's own name
+    KIDS_TV_FOLDER: str = ""
+    KIDS_MOVIE_FOLDER: str = ""
     # Fix button for stuck downloads: "claude_code" (host helper, Rich's subscription) or "api"
     # Vinyl -> digital copy: Lidarr adds the album and SABnzbd downloads it ("" = off)
     LIDARR_URL: str = ""

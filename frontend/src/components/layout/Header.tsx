@@ -18,17 +18,20 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { useKidsShelf } from "@/hooks/useKidsShelf";
 import { NavIcon } from "@/components/NavIcon";
 import { Logo } from "./Logo";
 import {
   topNavItems,
   collectionNavItems,
   bottomNavItems,
+  withKids,
 } from "./nav-items";
 
 export function Header() {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const kids = useKidsShelf();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const searchParams = new URLSearchParams(location.search);
@@ -67,7 +70,7 @@ export function Header() {
               </SheetTitle>
             </SheetHeader>
             <nav className="px-3 space-y-1">
-              {topNavItems.map((item) => {
+              {withKids(topNavItems, kids?.name).map((item) => {
                 const isActive =
                   item.path === "/"
                     ? location.pathname === "/"

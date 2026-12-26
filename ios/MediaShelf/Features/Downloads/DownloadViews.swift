@@ -13,6 +13,7 @@ extension DownloadState {
         case .downloading: "Downloading"
         case .stuck: "Stuck"
         case .available: "Available"
+        case .elsewhere: "In main library"
         case .none, .unknown, .unavailable: nil
         }
     }
@@ -21,7 +22,7 @@ extension DownloadState {
         switch self {
         case .requested: "clock"
         case .stuck: "exclamationmark.triangle"
-        case .available: "checkmark"
+        case .available, .elsewhere: "checkmark"
         case .downloading, .none, .unknown, .unavailable: "arrow.down.circle"
         }
     }
@@ -62,28 +63,50 @@ struct DownloadCard: View {
     let item: CollectionItem
 
     @Environment(DownloadsModel.self) private var model
-    @State private var isFixing = false
 
     var body: some View {
         Group {
             if let entry = model.entries[item.id], entry.state != .unavailable {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        status(entry)
-                        Spacer(minLength: 0)
-                        action(entry)
-                    }
-                    if entry.state == .downloading {
-                        ProgressView(value: Double(entry.progress?.percent ?? 0), total: 100).tint(Theme.brass)
-                    }
-                    if let error = model.errors[item.id] { SecondaryText(error) }
-                }
-                .shelfCard()
+                DownloadStatusCard(itemID: item.id, title: item.title, entry: entry,
+                                   error: model.errors[item.id],
+                                   isRequesting: model.requesting.contains(item.id),
+                                   fixEnabled: model.fixEnabled,
+                                   onRequest: { await model.request(item.id) },
+                                   onRefresh: { await model.refresh([item.id]) })
             }
         }
         .task(id: item.id) { await model.watch([item.id]) }
+    }
+}
+
+/// Where one download stands, with the button that moves it along.
+struct DownloadStatusCard: View {
+    let itemID: UUID
+    let title: String
+    let entry: DownloadsModel.Entry
+    let error: String?
+    let isRequesting: Bool
+    let fixEnabled: Bool
+    let onRequest: @MainActor () async -> Void
+    let onRefresh: @MainActor () async -> Void
+
+    @State private var isFixing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                status(entry)
+                Spacer(minLength: 0)
+                action(entry)
+            }
+            if entry.state == .downloading {
+                ProgressView(value: Double(entry.progress?.percent ?? 0), total: 100).tint(Theme.brass)
+            }
+            if let error { SecondaryText(error) }
+        }
+        .shelfCard()
         .sheet(isPresented: $isFixing) {
-            FixSheet(item: item) { Task { await model.refresh([item.id]) } }
+            FixSheet(itemID: itemID, title: title) { Task { await onRefresh() } }
         }
     }
 
@@ -105,9 +128,11 @@ struct DownloadCard: View {
             ["\(entry.progress?.percent ?? 0)%", DownloadsModel.describeTimeLeft(entry.progress?.timeleft)]
                 .compactMap { $0 }.joined(separator: " · ")
         case .stuck:
-            model.fixEnabled ? "The download stalled." : "The download stalled. Check Sonarr or Radarr."
+            fixEnabled ? "The download stalled." : "The download stalled. Check Sonarr or Radarr."
         case .unknown:
             "Couldn't check with Seerr just now."
+        case .elsewhere:
+            "It wasn't downloaded again."
         case .none, .requested, .available, .unavailable:
             nil
         }
@@ -117,37 +142,36 @@ struct DownloadCard: View {
     private func action(_ entry: DownloadsModel.Entry) -> some View {
         switch entry.state {
         case .none, .unknown:
-            let isRequesting = model.requesting.contains(item.id)
             Button(isRequesting ? "Requesting…" : "Download") {
-                Task { await model.request(item.id) }
+                Task { await onRequest() }
             }
             .buttonStyle(.borderedProminent)
             .foregroundStyle(Theme.onBrass)
             .disabled(isRequesting)
             .accessibilityIdentifier("download.request")
-        case .stuck where model.fixEnabled:
+        case .stuck where fixEnabled:
             Button("Fix") { isFixing = true }
                 .buttonStyle(.bordered)
                 .accessibilityHint("Claude suggests steps. Nothing changes until you apply them.")
                 .accessibilityIdentifier("download.fix")
-        case .stuck, .requested, .downloading, .available, .unavailable:
+        case .stuck, .requested, .downloading, .available, .elsewhere, .unavailable:
             EmptyView()
         }
     }
 }
 
 struct FixSheet: View {
-    let item: CollectionItem
+    let title: String
     /// Steps ran, so the download is worth checking again.
     let onRan: @MainActor () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var model: FixModel
 
-    init(item: CollectionItem, onRan: @escaping @MainActor () -> Void) {
-        self.item = item
+    init(itemID: UUID, title: String, onRan: @escaping @MainActor () -> Void) {
+        self.title = title
         self.onRan = onRan
-        _model = State(initialValue: FixModel(itemID: item.id))
+        _model = State(initialValue: FixModel(itemID: itemID))
     }
 
     var body: some View {
@@ -161,7 +185,7 @@ struct FixSheet: View {
                 .padding()
             }
             .shelfBackground()
-            .navigationTitle("Fix \(item.title)")
+            .navigationTitle("Fix \(title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

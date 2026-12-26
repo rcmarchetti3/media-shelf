@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, ApiError } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,6 +24,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import type { SearchResult, SearchResponse, MediaType } from "@/lib/types";
 import { getStatusesForType, getDefaultStatusForType, WANT_STATUSES } from "@/lib/statuses";
+import { useKidsShelf } from "@/hooks/useKidsShelf";
+import { addForKids, describeAdded, KIDS_TYPES } from "@/lib/kids";
 import { RawgCredit } from "@/components/RawgCredit";
 
 const MEDIA_TABS: { value: MediaType; label: string }[] = [
@@ -51,10 +53,21 @@ function toSearchTab(type: string): MediaType {
   return "vinyl";
 }
 
+/** `/search`, or `/search?for=kids` to add to the child's section instead. */
 export function SearchPage() {
   const [searchParams] = useSearchParams();
+  const kids = useKidsShelf();
+  if (searchParams.get("for") !== "kids") return <Search key="own" />;
+  if (!kids) return null;
+  return kids.enabled ? <Search key="kids" kidsName={kids.name} /> : <Navigate to="/search" replace />;
+}
+
+function Search({ kidsName }: { kidsName?: string }) {
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const initialTab = toSearchTab(searchParams.get("type") ?? "vinyl");
+  const tabs = kidsName ? KIDS_TYPES : MEDIA_TABS;
+  const requestedTab = toSearchTab(searchParams.get("type") ?? "vinyl");
+  const initialTab = tabs.some((t) => t.value === requestedTab) ? requestedTab : tabs[0].value;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<MediaType>(initialTab);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -149,18 +162,35 @@ export function SearchPage() {
     }
   };
 
+  const handleAddForKids = async (name: string) => {
+    if (!selected) return;
+    setIsAdding(true);
+    try {
+      const added = await addForKids(selected, tab);
+      if (added.error) toast.error(`Added, but the download didn't start: ${added.error}`);
+      else toast.success(describeAdded(added, name));
+      setSelected(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to add item");
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Search</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{kidsName ? `Add for ${kidsName}` : "Search"}</h1>
         <p className="text-muted-foreground">
-          Find media to add to your collection.
+          {kidsName
+            ? `Shows and movies start downloading to ${kidsName}'s Plex library when you add them.`
+            : "Find media to add to your collection."}
         </p>
       </div>
 
       <div className="max-w-md">
         <Input
-          placeholder="Search for titles, artists, authors..."
+          placeholder={kidsName ? "Search for a title..." : "Search for titles, artists, authors..."}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -169,14 +199,14 @@ export function SearchPage() {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as MediaType)}>
         <TabsList>
-          {MEDIA_TABS.map((t) => (
+          {tabs.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
             </TabsTrigger>
           ))}
         </TabsList>
 
-        {MEDIA_TABS.map((t) => (
+        {tabs.map((t) => (
           <TabsContent key={t.value} value={t.value}>
             {isLoading ? (
               <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -285,7 +315,7 @@ export function SearchPage() {
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4 pt-2">
+              {!kidsName && <div className="grid grid-cols-2 gap-4 pt-2">
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <Select
@@ -331,13 +361,19 @@ export function SearchPage() {
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
+              </div>}
               <Button
                 className="w-full"
-                onClick={handleAdd}
+                onClick={() => (kidsName ? handleAddForKids(kidsName) : handleAdd())}
                 disabled={isAdding}
               >
-                {isAdding ? "Adding..." : "Add to Collection"}
+                {isAdding
+                  ? "Adding..."
+                  : !kidsName
+                    ? "Add to Collection"
+                    : tab === "book"
+                      ? `Add to ${kidsName}'s shelf`
+                      : "Add and download"}
               </Button>
             </>
           )}

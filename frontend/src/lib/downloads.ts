@@ -7,6 +7,8 @@ export type DownloadState =
   | "downloading"
   | "stuck"
   | "available"
+  /** Child's section only: already in the main library, so not downloaded again. */
+  | "elsewhere"
   | "unknown"
   | "unavailable";
 
@@ -23,6 +25,24 @@ export const DOWNLOADABLE_TYPES = ["movie", "documentary", "show"];
 
 /** States that can still change on their own, so are worth re-checking. */
 export const ACTIVE_STATES: DownloadState[] = ["requested", "downloading", "stuck"];
+
+/** The state in a word or two, for a tag on a cover. */
+export function stateLabel(state?: DownloadState, progress?: DownloadProgress): string | undefined {
+  switch (state) {
+    case "requested":
+      return "Requested";
+    case "downloading":
+      return `Downloading ${progress?.percent ?? 0}%`;
+    case "stuck":
+      return "Stuck";
+    case "available":
+      return "Available";
+    case "elsewhere":
+      return "In main library";
+    default:
+      return undefined;
+  }
+}
 
 export function fetchDownloadStates(itemIds: string[]): Promise<DownloadStatus> {
   return apiFetch("/downloads/status", {

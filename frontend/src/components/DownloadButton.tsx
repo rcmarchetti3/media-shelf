@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api";
 import {
   describeTimeLeft,
   requestDownload,
+  stateLabel,
   type DownloadProgress,
   type DownloadState,
 } from "@/lib/downloads";
@@ -17,6 +18,8 @@ type DownloadButtonProps = {
   state: DownloadState;
   progress?: DownloadProgress;
   onRequested: (state: DownloadState) => void;
+  /** Asks for the download; the child's section has its own way. */
+  request?: (itemId: string) => Promise<{ state: DownloadState }>;
   /** Stuck items get a Fix action when Claude is set up. */
   fixEnabled?: boolean;
   /** After a fix is applied, re-check where things stand. */
@@ -33,6 +36,7 @@ export function DownloadButton({
   state,
   progress,
   onRequested,
+  request = requestDownload,
   fixEnabled = false,
   onFixed,
   className,
@@ -44,12 +48,12 @@ export function DownloadButton({
   if (state === "unavailable") return null;
 
   // Status labels, not dimmed controls: full opacity so they stay readable over cover art
-  if (state === "available" || state === "requested") {
-    const Icon = state === "available" ? CheckIcon : ClockIcon;
+  if (state === "available" || state === "elsewhere" || state === "requested") {
+    const Icon = state === "requested" ? ClockIcon : CheckIcon;
     return (
       <span className={`${LABEL} bg-secondary text-secondary-foreground ${extra}`}>
         <Icon strokeWidth={1.5} aria-hidden="true" />
-        {state === "available" ? "Available" : "Requested"}
+        {stateLabel(state)}
       </span>
     );
   }
@@ -123,8 +127,8 @@ export function DownloadButton({
     if (busy) return;
     setBusy(true);
     try {
-      const result = await requestDownload(itemId);
-      toast.success(`Requested "${title}"`);
+      const result = await request(itemId);
+      if (result.state === "requested") toast.success(`Requested "${title}"`);
       onRequested(result.state);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't reach Seerr");

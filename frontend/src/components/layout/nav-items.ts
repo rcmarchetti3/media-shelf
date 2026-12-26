@@ -18,6 +18,13 @@ export const topNavItems: NavItem[] = [
   { path: "/recommendations", label: "For You", icon: "Sparkles" },
 ];
 
+/** The main links, with the child's section after Up Next when there is one. */
+export function withKids(items: NavItem[], kidsName: string | undefined): NavItem[] {
+  if (!kidsName) return items;
+  const at = items.findIndex((i) => i.path === "/up-next") + 1;
+  return [...items.slice(0, at), { path: "/kids", label: kidsName, icon: "Balloon" }, ...items.slice(at)];
+}
+
 export const collectionNavItems: CollectionNavItem[] = [
   { type: "all", label: "All", icon: "Grid" },
   { type: "vinyl", label: "Vinyl", icon: "Disc" },
@@ -57,6 +64,8 @@ export const icons: Record<string, string> = {
     "M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z",
   Heart:
     "M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z",
+  Balloon:
+    "M12 3a6 6 0 016 6c0 3.6-3.2 7.5-6 7.5S6 12.6 6 9a6 6 0 016-6z M10.75 18.25L12 16.5l1.25 1.75z M12 18.25c0 1.5-1.5 1.25-1.5 2.75",
   Calendar:
     "M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5",
   Game: "M6.75 8.25h10.5a4.5 4.5 0 014.5 4.5v.75a3.75 3.75 0 01-6.69 2.33l-.56-.7a1.5 1.5 0 00-1.17-.56h-2.66a1.5 1.5 0 00-1.17.56l-.56.7A3.75 3.75 0 012.25 13.5v-.75a4.5 4.5 0 014.5-4.5z M7.875 10.875v2.25 M6.75 12h2.25 M15.75 11.25h.008v.008h-.008z M17.25 12.75h.008v.008h-.008z",

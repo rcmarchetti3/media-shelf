@@ -21,6 +21,13 @@ struct MockDiscovery {
     /// Records with a digital copy on the way. Anything missing is `.none`.
     var copies: [UUID: DownloadState] = [:]
     var customFields: [CustomField] = []
+    /// Empty name: the server has no child's shelf.
+    var kidsName = "Sam"
+    var kids: [KidsItem] = []
+    /// Titles the main library already has, by external id.
+    var mainLibrary: Set<String> = []
+    /// Set to make the next downloads fail.
+    var kidsError: String?
 }
 
 extension MockRouter {
@@ -30,6 +37,7 @@ extension MockRouter {
         if let reply = forYou(method, path, query: query, json: json, store: store) { return reply }
         if path.hasPrefix("/digital-copies/") { return digitalCopies(method, path, json: json, store: store) }
         if path.hasPrefix("/custom-fields") { return customFields(method, path, json: json, store: store) }
+        if path.hasPrefix("/kids") { return kids(method, path, json: json, store: store) }
         if path.hasPrefix("/downloads/") { return downloads(method, path, json: json, store: store) }
 
         switch (method, path) {
@@ -181,6 +189,53 @@ extension MockRouter {
             return ok(DownloadRequested(state: .requested))
         default:
             return nil
+        }
+    }
+
+    // MARK: The child's shelf
+
+    private static func kids(_ method: String, _ path: String, json: [String: JSONValue], store: MockStore) -> Reply? {
+        let parts = path.split(separator: "/").map(String.init)
+        let id = parts.count > 2 ? UUID(uuidString: parts[2]) : nil
+        return store.discovery { state in
+            if parts.count == 1 { return ok(KidsShelf(enabled: !state.kidsName.isEmpty, name: state.kidsName)) }
+            switch (method, parts[1], parts.count) {
+            case ("GET", "items", 2):
+                return ok(state.kids)
+            case ("GET", "status", 2):
+                var states: [String: DownloadState] = [:]
+                for item in state.kids where item.mediaType.isDownloadable {
+                    states[item.id.uuidString.lowercased()] = state.downloads[item.id] ?? DownloadState.none
+                }
+                return ok(DownloadStatusResponse(enabled: true, states: states, progress: [:], fixEnabled: true))
+            case ("POST", "items", 2):
+                guard let type = json["media_type"]?.displayString.flatMap(MediaType.init(rawValue:)),
+                      let externalID = json["external_id"]?.displayString, let title = json["title"]?.displayString
+                else { return error(422, "media_type, external_id and title are required") }
+                guard !state.kids.contains(where: { $0.externalId == externalID && $0.mediaType == type }) else {
+                    return error(409, "Already on \(state.kidsName)'s shelf")
+                }
+                var metadata: [String: JSONValue] = [:]
+                if case .object(let sent)? = json["metadata"] { metadata = sent }
+                let item = KidsItem(id: UUID(), mediaType: type, externalId: externalID, title: title,
+                                    imageUrl: json["image_url"]?.displayString, metadata: metadata, addedAt: .now)
+                state.kids.insert(item, at: 0)
+                guard type.isDownloadable else { return ok(KidsAdded(item: item, state: nil, error: nil), status: 201) }
+                let result: DownloadState = state.kidsError != nil ? .none
+                    : state.mainLibrary.contains(externalID) ? .elsewhere : .requested
+                state.downloads[item.id] = result
+                return ok(KidsAdded(item: item, state: result, error: state.kidsError), status: 201)
+            case ("DELETE", "items", 3):
+                state.kids.removeAll { $0.id == id }
+                return Reply(status: 204, body: Data())
+            case ("POST", "items", 4):
+                guard let id, state.kids.contains(where: { $0.id == id }) else { return error(404, "Item not found") }
+                if let message = state.kidsError { return error(502, message) }
+                state.downloads[id] = .requested
+                return ok(DownloadRequested(state: .requested))
+            default:
+                return nil
+            }
         }
     }
 

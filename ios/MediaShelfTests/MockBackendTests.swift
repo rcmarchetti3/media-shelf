@@ -1073,6 +1073,81 @@ struct ComingSoonAgainstMock {
 
 @Suite(.serialized)
 @MainActor
+struct KidsAgainstMock {
+
+    private func result(_ title: String) throws -> SearchResult {
+        try #require(MockFixtures.searchResults.first { $0.title == title })
+    }
+
+    @Test("Only admins ask for the shelf, and it carries the server's name")
+    func shelf() async {
+        let model = KidsModel(api: freshClient())
+        await model.loadShelf(isAdmin: false)
+        #expect(!model.isEnabled)
+        #expect(!MockStore.shared.requestLog.contains("GET /kids"))
+        await model.loadShelf(isAdmin: true)
+        #expect(model.isEnabled)
+        #expect(model.name == "Sam")
+    }
+
+    @Test("Adding a show downloads it by itself and stays off your own shelf")
+    func addDownloads() async throws {
+        let model = KidsModel(api: freshClient())
+        let andor = try result("Andor")
+        #expect(await model.add(andor, as: .show))
+        let item = try #require(model.items.first)
+        #expect(model.entries[item.id]?.state == .requested)
+        #expect(model.contains(andor, as: .show))
+        #expect(!MockStore.shared.items.contains { $0.externalId == andor.externalId })
+        #expect(!MockStore.shared.requestLog.contains { $0.hasPrefix("POST /collection") })
+
+        await model.load()
+        #expect(model.items.map(\.id) == [item.id])
+        #expect(model.entries[item.id]?.state == .requested)
+    }
+
+    @Test("A title in the main library isn't downloaded again, and says so")
+    func elsewhere() async throws {
+        let model = KidsModel(api: freshClient())
+        let movie = try result("Booksmart")
+        MockStore.shared.discovery { _ = $0.mainLibrary.insert(movie.externalId) }
+        _ = await model.add(movie, as: .movie)
+        #expect(model.entries.values.map(\.state) == [.elsewhere])
+        #expect(model.notices.current?.text.contains("main library") == true)
+    }
+
+    @Test("A download that fails keeps the title, and can be tried again")
+    func retry() async throws {
+        let model = KidsModel(api: freshClient())
+        MockStore.shared.discovery { $0.kidsError = "Couldn't reach Seerr" }
+        #expect(await model.add(try result("Andor"), as: .show))
+        let id = try #require(model.items.first?.id)
+        #expect(model.entries[id]?.state == DownloadState.none)
+        await model.download(id)
+        #expect(model.requestErrors[id] == "Couldn't reach Seerr")
+
+        MockStore.shared.discovery { $0.kidsError = nil }
+        await model.download(id)
+        #expect(model.entries[id]?.state == .requested)
+        #expect(model.requestErrors[id] == nil)
+    }
+
+    @Test("Books have no download, filters narrow the shelf, and removing takes one off")
+    func booksFilterRemove() async throws {
+        let model = KidsModel(api: freshClient())
+        _ = await model.add(try result("Children of Dune"), as: .book)
+        _ = await model.add(try result("Andor"), as: .show)
+        #expect(model.entries.count == 1)
+        model.filter = .book
+        #expect(model.shown(matching: "").map(\.title) == ["Children of Dune"])
+        #expect(model.shown(matching: "andor").isEmpty)
+        #expect(await model.remove(try #require(model.shown(matching: "").first)))
+        #expect(model.items.map(\.title) == ["Andor"])
+    }
+}
+
+@Suite(.serialized)
+@MainActor
 struct DownloadsAgainstMock {
 
     private func fixture(_ title: String) throws -> CollectionItem {

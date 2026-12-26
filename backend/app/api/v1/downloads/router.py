@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import require_admin
 from app.models.collection_item import CollectionItem
+from app.models.kids_item import KidsItem
 from app.models.user import User
 from app.services.external.arr import ArrClient, ArrError, Progress
 from app.services.external.seerr import SeerrClient, SeerrError
@@ -154,9 +155,17 @@ async def start_stuck_fix(
     fix_ready: tuple[bool, str | None] = Depends(get_fix_ready),
 ) -> dict:
     item = await db.get(CollectionItem, item_id)
-    if item is None or item.user_id != current_user.id:
+    if item is None:
+        # The child's section uses the same Fix; its titles are shared between admins
+        item = await db.get(KidsItem, item_id)
+        fixable = item is not None and item.media_type in DOWNLOADABLE_TYPES
+    elif item.user_id != current_user.id:
+        item = None
+    else:
+        fixable = _eligible(item, current_user)
+    if item is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    if not _eligible(item, current_user) or not item.external_id:
+    if not fixable or not item.external_id:
         raise HTTPException(status_code=422, detail="Only Up Next movies and shows can be fixed.")
     if not fix_ready[0]:
         raise HTTPException(status_code=503, detail=fix_ready[1])
