@@ -15,3 +15,7 @@ Before building or restyling any UI:
 4. Collection items always render on a shelf (`ShelfGrid` → `ShelfItem`), never inside cards.
 5. Status is a glow ring on the cover; pair it with its glyph (✓ ▶ ● ♡ ✕) wherever status is named. No emoji.
 6. Don't drop below WCAG contrast. Known failing pairs are flagged in `tokens.json` usage notes; don't add new ones.
+
+## Web and iOS parity
+
+The web app and the iOS app should match, in features and in look. When you change one, make the same change in the other, or say what is still missing.
