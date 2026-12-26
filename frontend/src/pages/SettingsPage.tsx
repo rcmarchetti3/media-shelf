@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,16 +68,21 @@ export function SettingsPage() {
       toast.error("Passwords do not match");
       return;
     }
+    if (passwords.new.length < 6) {
+      toast.error("Use at least 6 characters");
+      return;
+    }
     setIsSaving(true);
     try {
-      await apiFetch("/users/me", {
-        method: "PATCH",
-        body: JSON.stringify({ password: passwords.new }),
+      await apiFetch("/users/me/password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: passwords.current, new_password: passwords.new }),
       });
       toast.success("Password updated");
       setPasswords({ current: "", new: "", confirm: "" });
-    } catch {
-      toast.error("Failed to update password");
+    } catch (err) {
+      // The server says why when the current password is wrong; other errors aren't readable
+      toast.error(err instanceof ApiError && err.status === 400 ? err.message : "Failed to update password");
     } finally {
       setIsSaving(false);
     }
