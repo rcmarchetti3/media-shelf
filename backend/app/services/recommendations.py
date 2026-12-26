@@ -173,6 +173,48 @@ async def _upcoming_candidates(
     return [upcoming.as_candidate(e) for e in best[:UPCOMING_CANDIDATES]]
 
 
+def drop_known(
+    candidates: list[dict], items: list[CollectionItem], feedback: list[RecommendationFeedback]
+) -> list[dict]:
+    """Candidates without repeats, anything owned or wanted, or anything waved off."""
+    # Waved-off picks are excluded exactly like owned items
+    known_ids = {(i.media_type, i.external_id) for i in items if i.external_id}
+    known_ids |= {(f.media_type, f.external_id) for f in feedback}
+    known_titles = {_norm(i.title) for i in items} | {_norm(f.title) for f in feedback}
+    seen, pool = set(), []
+    for c in candidates:
+        key = (c["media_type"], c["external_id"])
+        if key in known_ids or key in seen or _norm(c["title"]) in known_titles:
+            continue
+        seen.add(key)
+        pool.append(c)
+    return pool
+
+
+async def load_library(
+    db: AsyncSession, user_id: uuid.UUID
+) -> tuple[list[CollectionItem], list[RecommendationFeedback]]:
+    """The whole collection, and everything waved off (newest first)."""
+    items = (await db.execute(select(CollectionItem).where(CollectionItem.user_id == user_id))).scalars()
+    feedback = (
+        await db.execute(
+            select(RecommendationFeedback)
+            .where(RecommendationFeedback.user_id == user_id)
+            .order_by(RecommendationFeedback.created_at.desc())
+        )
+    ).scalars()
+    return list(items), list(feedback)
+
+
+async def catalog_candidates(
+    db: AsyncSession, user_id: uuid.UUID, items: list[CollectionItem], feedback: list[RecommendationFeedback],
+    rng: random.Random,
+) -> list[dict]:
+    """Real film and TV titles close to what they own. No model involved.
+    What's coming to their streaming services goes first, so a cap can't drop it."""
+    return await _upcoming_candidates(db, user_id, items, feedback) + await _tmdb_candidates(items, rng)
+
+
 SUGGESTIONS_PER_TYPE = 4
 
 # minItems matters: without it an empty list is valid output, and the model
@@ -233,26 +275,11 @@ async def build_recommendations(
 ) -> dict:
     started = time.monotonic()
     rng = rng or random.Random()
-    items = list(
-        (await db.execute(select(CollectionItem).where(CollectionItem.user_id == user_id))).scalars()
-    )
-    feedback = list(
-        (
-            await db.execute(
-                select(RecommendationFeedback)
-                .where(RecommendationFeedback.user_id == user_id)
-                .order_by(RecommendationFeedback.created_at.desc())
-            )
-        ).scalars()
-    )
+    items, feedback = await load_library(db, user_id)
     # A bounded summary of each media type, from the whole collection
     profile = taste_profile(items, rng)
     # The dislikes ride along with the summaries, so both model steps see them
     feedback_text = _feedback_text(feedback)
-    # Waved-off picks are excluded exactly like owned items
-    owned_ids = {(i.media_type, i.external_id) for i in items if i.external_id}
-    owned_ids |= {(f.media_type, f.external_id) for f in feedback}
-    owned_titles = {_norm(i.title) for i in items} | {_norm(f.title) for f in feedback}
     llm_stats = []
 
     # 1. Model suggests music/books/games, one type per call (asked for all at
@@ -285,19 +312,10 @@ async def build_recommendations(
     verified_count = len(candidates)
 
     # 2. Real candidates for film/TV straight from TMDB
-    #    (what's coming to their streaming services first, so the cap can't drop it)
-    candidates += await _upcoming_candidates(db, user_id, items, feedback)
-    candidates += await _tmdb_candidates(items, rng)
+    candidates += await catalog_candidates(db, user_id, items, feedback, rng)
 
     # 3. Drop owned and duplicate candidates
-    seen, pool = set(), []
-    for c in candidates:
-        key = (c["media_type"], c["external_id"])
-        if key in owned_ids or key in seen or _norm(c["title"]) in owned_titles:
-            continue
-        seen.add(key)
-        pool.append(c)
-    pool = pool[:MAX_CANDIDATES]
+    pool = drop_known(candidates, items, feedback)[:MAX_CANDIDATES]
     if not pool:
         return {"recommendations": [], "stats": {"candidates": 0, "llm": llm_stats}}
 

@@ -1,4 +1,5 @@
 import asyncio
+import random
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,7 +18,13 @@ from app.models.user import User
 from app.services.external.claude import ClaudeRefused
 from app.services.external.ollama import OllamaUnavailable
 from app.services.recommendation_store import is_refreshing, refresh_user
-from app.services.recommendations import build_recommendations, llm
+from app.services.recommendations import (
+    build_recommendations,
+    catalog_candidates,
+    drop_known,
+    llm,
+    load_library,
+)
 
 router = APIRouter()
 
@@ -77,6 +84,25 @@ async def refresh_recommendations(current_user: User = Depends(get_current_user)
     _background.add(task)
     task.add_done_callback(_background.discard)
     return {"refreshing": True}
+
+
+@router.get("/candidates")
+async def list_candidates(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """For the iPhone app, which picks with the phone's own model: real film and
+    TV titles close to what they own, and what they've waved off so it isn't
+    suggested again. Only catalog lookups; no AI runs here."""
+    items, feedback = await load_library(db, current_user.id)
+    found = await catalog_candidates(db, current_user.id, items, feedback, random.Random())
+    return {
+        "candidates": drop_known(found, items, feedback),
+        "passed": [
+            {"media_type": f.media_type, "external_id": f.external_id, "title": f.title, "kind": f.kind}
+            for f in feedback
+        ],
+    }
 
 
 class FeedbackIn(BaseModel):
