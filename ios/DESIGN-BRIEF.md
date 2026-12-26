@@ -89,7 +89,7 @@ Actions: edit status, rating, favorite, finished date, tags, notes, seasons watc
 
 Compact: cover on top, metadata below, edit controls in a sheet.
 
-Regular, and this is the interesting one: an `ArrangementView` in split style. Cover art is the primary view, metadata and controls the secondary. Fully open, cover on the left and details on the right. Half folded like a book, cover on the top half and details on the bottom half. The cover should feel like holding the record sleeve.
+Regular, and this is the interesting one: an `ArrangementView` in split style. Cover art is the primary view, metadata and controls the secondary. Fully open, cover on the left and details on the right. Half folded, the split moves onto the fold: side by side when it's held like a book, cover above details when it's stood up like a laptop. Only the details scroll. The cover should feel like holding the record sleeve.
 
 ### 5. Search
 

@@ -7,8 +7,10 @@
 // the metadata). A record you own also gets Playing this and its digital
 // copy. Everything else edits in a sheet, and tapping the cover changes it.
 //
-// Compact: everything stacks. Regular (inner display): cover on the left,
-// details on the right, so a half-folded phone shows cover above details.
+// Compact: everything stacks. Regular (inner display): an ArrangementView
+// gives the sleeve one half and the details the other, split on the fold.
+// Held wide that's sleeve left, details right; held tall (or half folded
+// and stood up) it's sleeve above, details below. Only the details scroll.
 //
 // Edits are sent as a PATCH with explicit nulls for cleared fields, same as
 // the web app.
@@ -61,20 +63,7 @@ struct ItemDetailView: View {
     var body: some View {
         Group {
             if let item {
-                ScrollView {
-                    if sideBySide {
-                        HStack(alignment: .top, spacing: 0) {
-                            hero(item).frame(width: sizeClass == .regular ? 360 : 300)
-                            details(item).padding(.top, 24)
-                        }
-                    } else {
-                        VStack(spacing: 0) {
-                            hero(item)
-                            details(item)
-                        }
-                    }
-                }
-                .shelfBackground()
+                layout(item).shelfBackground()
             } else if let error {
                 ContentUnavailableView("Couldn't load", systemImage: "wifi.slash", description: Text(error))
                     .shelfBackground()
@@ -86,6 +75,8 @@ struct ItemDetailView: View {
         }
         .navigationTitle(item?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        // Both halves show at once here, so the big title is always near.
+        .toolbar(removing: sizeClass == .regular ? .title : nil)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit", systemImage: "pencil") { showEdit = true }
@@ -143,18 +134,87 @@ struct ItemDetailView: View {
         return item.metadata["tmdb_id"]?.displayString ?? item.externalId
     }
 
-    // MARK: Hero
+    // MARK: Layout
 
-    /// The cover on a plank, in front of a blurred, darkened copy of itself.
-    private func hero(_ item: CollectionItem) -> some View {
+    @ViewBuilder
+    private func layout(_ item: CollectionItem) -> some View {
+        if sizeClass == .regular {
+            if #available(iOS 27.1, *) {
+                // The system keeps the two halves on their own sides of the
+                // fold. It has to sit outside any scroll view to do that.
+                ArrangementView {
+                    sleeve(item)
+                } secondary: {
+                    ScrollView { details(item) }
+                }
+                .arrangementViewStyle(.split)
+            } else {
+                HStack(spacing: 0) {
+                    sleeve(item).frame(maxWidth: .infinity)
+                    ScrollView { details(item) }.frame(maxWidth: .infinity)
+                }
+            }
+        } else {
+            ScrollView {
+                if sideBySide {
+                    HStack(alignment: .top, spacing: 0) {
+                        hero(item).frame(width: 300)
+                        details(item).padding(.top, 24)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        hero(item)
+                        details(item)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Sleeve (inner display)
+
+    /// The cover as large as its half allows, standing on a plank.
+    private func sleeve(_ item: CollectionItem) -> some View {
+        VStack(spacing: -3) {
+            Spacer(minLength: 0)
+            coverButton(item)
+                .padding(.horizontal, 44)
+                .layoutPriority(1)
+                .zIndex(1)
+            ShelfPlank().padding(.horizontal, 20)
+            Spacer(minLength: 0)
+        }
+        // Room for the record that sticks up out of the sleeve.
+        .padding(.top, 36)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            backdrop(item)
+                // Glow out from the sleeve, gone before it reaches the fold.
+                .mask {
+                    EllipticalGradient(stops: [.init(color: .black, location: 0),
+                                               .init(color: .black.opacity(0.7), location: 0.5),
+                                               .init(color: .clear, location: 1)])
+                }
+        }
+    }
+
+    private func coverButton(_ item: CollectionItem) -> some View {
         Button { showArtwork = true } label: {
             MediaCover(mediaType: item.mediaType, imageURL: item.imageURL,
                        title: item.title, glow: item.itemStatus?.glow, cornerRadius: 4)
         }
-            .buttonStyle(CoverButtonStyle())
-            .accessibilityLabel("Change artwork")
-            .accessibilityIdentifier("detail.artwork")
-            .frame(maxWidth: sizeClass == .regular ? 220 : 160)
+        .buttonStyle(CoverButtonStyle())
+        .accessibilityLabel("Change artwork")
+        .accessibilityIdentifier("detail.artwork")
+    }
+
+    // MARK: Hero (outer display)
+
+    /// The cover on a plank, in front of a blurred, darkened copy of itself.
+    private func hero(_ item: CollectionItem) -> some View {
+        coverButton(item)
+            .frame(maxWidth: 160)
             .padding(.horizontal, 48)
             .padding(.top, 28)
             .padding(.bottom, ShelfPlank.totalHeight - 3)
@@ -464,7 +524,19 @@ extension CollectionItem {
         "overview", "description", "tmdb_id", "google_books_id", "genre_ids",
         "musicbrainz_album_id", "musicbrainz_album_source",
         "digital_copy_requested_at", "digital_copy_skipped_at", "digital_copy_skip_reason",
+        "album_seconds_source", "year_source", "source", "master_id", "external_id",
+        "rawg_id", "rawg_slug", "backdrop_url",
     ]
+
+    /// Keys whose name doesn't read well once capitalized.
+    private static let specLabels = [
+        "album_seconds": "Length", "vinyl_color": "Color", "pressed_year": "Pressed",
+        "format_details": "Format", "catalog_number": "Catalog no.", "vote_average": "TMDB score",
+        "isbn_10": "ISBN-10", "isbn_13": "ISBN-13",
+    ]
+
+    /// Shown first, in this order. The rest follow alphabetically.
+    private static let leadingSpecKeys = ["artist", "authors", "year", "album_seconds", "label"]
 
     /// Long-form text from the source, if any.
     var about: String? {
@@ -480,11 +552,18 @@ extension CollectionItem {
         case .movie: [year, shortGenres]
         case .show: [year, shortGenres, totalSeasons.flatMap { $0 > 0 ? "\($0) \($0 == 1 ? "season" : "seasons")" : nil }]
         case .book, .audiobook: [authors, year]
-        case .vinyl: [metadata["label"]?.displayString, shortGenres]
+        case .vinyl: [artistIfNotInTitle, metadata["label"]?.displayString, shortGenres]
         case .documentary, .game: [shortGenres]
         }
         let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return line.isEmpty ? nil : line
+    }
+
+    /// Discogs titles are "Artist - Album"; others need the artist spelled out.
+    private var artistIfNotInTitle: String? {
+        guard let artist = metadata["artist"]?.displayString,
+              !title.localizedCaseInsensitiveContains(artist) else { return nil }
+        return artist
     }
 
     private var year: String? {
@@ -509,10 +588,23 @@ extension CollectionItem {
         metadata
             .filter { !Self.hiddenSpecKeys.contains($0.key) }
             .compactMap { key, value -> (String, String)? in
-                guard let text = value.displayString else { return nil }
-                return (key.replacingOccurrences(of: "_", with: " ").capitalized, text)
+                guard let text = Self.specText(key, value) else { return nil }
+                return (key, text)
             }
-            .sorted { $0.0 < $1.0 }
+            .sorted { Self.specOrder($0.0) < Self.specOrder($1.0) }
+            .map { (Self.specLabels[$0.0] ?? $0.0.replacingOccurrences(of: "_", with: " ").capitalized, $0.1) }
+    }
+
+    private static func specOrder(_ key: String) -> (Int, String) {
+        (leadingSpecKeys.firstIndex(of: key) ?? leadingSpecKeys.count, key)
+    }
+
+    private static func specText(_ key: String, _ value: JSONValue) -> String? {
+        if key == "album_seconds" {
+            guard let seconds = value.intValue, seconds > 0 else { return nil }
+            return "\(max(1, Int((Double(seconds) / 60).rounded()))) min"
+        }
+        return value.displayString
     }
 }
 

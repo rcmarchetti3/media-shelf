@@ -406,3 +406,29 @@ struct TurntableWidgetTests {
         #expect(PublicTurntableURLProtocol.looks.withLock { $0 } == 2)
     }
 }
+
+@MainActor
+struct ItemDetailFieldTests {
+    private func record(_ title: String) throws -> CollectionItem {
+        var item = try #require(MockFixtures.items.first { $0.title == "Miles Davis - Kind of Blue" })
+        item = CollectionItem(
+            id: item.id, userId: item.userId, mediaType: item.mediaType, externalId: item.externalId, title: title,
+            imageUrl: nil, metadata: item.metadata, rating: nil, status: "owned", notes: nil, tags: [],
+            isFavorite: false, addedAt: item.addedAt, updatedAt: item.updatedAt, addedByName: nil)
+        return item
+    }
+
+    @Test("Details lead with what matters, in words, without bookkeeping fields")
+    func specs() throws {
+        let rows = try record("Kind of Blue").specRows
+        #expect(rows.prefix(4).map(\.0) == ["Artist", "Year", "Length", "Label"])
+        #expect(rows.first { $0.0 == "Length" }?.1 == "45 min")
+        #expect(!rows.contains { $0.0.contains("Source") || $0.0.contains("Seconds") })
+    }
+
+    @Test("The artist is named once")
+    func artist() throws {
+        #expect(try record("Kind of Blue").metaLine == "Miles Davis · Columbia · Jazz, Instrumental")
+        #expect(try record("Miles Davis - Kind of Blue").metaLine == "Columbia · Jazz, Instrumental")
+    }
+}

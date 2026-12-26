@@ -576,7 +576,12 @@ enum MockFixtures {
              metadata: ["authors": .array([.string("Frank Herbert")])],
              notes: "Reading the Deluxe Edition.", tags: ["sci-fi", "classic"]),
         item("Hades", .game, status: "beat", cover: cover("hades"), daysAgo: 12),
-        item("Miles Davis - Kind of Blue", .vinyl, status: "owned", cover: cover("kindofblue"), daysAgo: 13),
+        item("Miles Davis - Kind of Blue", .vinyl, status: "owned", cover: cover("kindofblue"), daysAgo: 13,
+             metadata: ["artist": .string("Miles Davis"), "label": .string("Columbia"), "year": .string("1959"),
+                        "genre": .string("Jazz, Instrumental"), "country": .string("France"), "decade": .string("1950s"),
+                        "album_seconds": .number(2719), "album_seconds_source": .string("musicbrainz"),
+                        "apple_music": .bool(true), "vinyl_color": .string("Black")],
+             tags: ["jazz", "instrumental"]),
         item("Nina Simone - Pastel Blues", .vinyl, status: "owned", cover: cover("pastelblues"), daysAgo: 14),
         item("Talking Heads - Remain in Light", .vinyl, status: "letting_go", daysAgo: 15),
     ]
