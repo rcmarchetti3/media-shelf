@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.auth.service import hash_password, verify_password
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin
 from app.models.collection_item import CollectionItem
 from app.models.user import User
 from app.schemas.collection import CollectionItemResponse, CollectionListResponse
-from app.schemas.user import AdminUserUpdate, UserListItem, UserUpdate
+from app.schemas.user import AdminUserUpdate, PasswordChange, UserListItem, UserUpdate
 
 router = APIRouter()
 
@@ -35,6 +36,19 @@ async def update_my_profile(
     await db.commit()
     await db.refresh(current_user)
     return current_user
+
+
+@router.post("/me/password", status_code=204)
+async def change_my_password(
+    data: PasswordChange,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 400, not 401: the clients answer a 401 by refreshing the session and retrying
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is wrong")
+    current_user.hashed_password = hash_password(data.new_password)
+    await db.commit()
 
 
 @router.patch("/{user_id}", response_model=UserListItem)
