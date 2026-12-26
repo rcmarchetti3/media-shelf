@@ -56,6 +56,46 @@ function getSearchEndpoint(mediaType: string): string {
   }
 }
 
+/** Ids and bookkeeping: still editable, but not worth reading in Details. */
+const HIDDEN_DETAIL_KEYS = [
+  "album_seconds_source", "year_source", "source", "master_id", "external_id",
+  "tmdb_id", "genre_ids", "google_books_id", "rawg_id", "rawg_slug", "backdrop_url",
+];
+
+/** Shown first in Details, in this order. The rest follow alphabetically. */
+const LEADING_DETAIL_KEYS = ["artist", "authors", "year", "album_seconds", "label"];
+
+/** Keys whose name doesn't read well once capitalized. */
+const DETAIL_LABELS: Record<string, string> = {
+  album_seconds: "Length",
+  vinyl_color: "Color",
+  pressed_year: "Pressed",
+  format_details: "Format",
+  catalog_number: "Catalog no.",
+  vote_average: "TMDB score",
+  isbn_10: "ISBN-10",
+  isbn_13: "ISBN-13",
+};
+
+function compareDetailKeys(a: string, b: string): number {
+  const rank = (k: string) => {
+    const i = LEADING_DETAIL_KEYS.indexOf(k);
+    return i === -1 ? LEADING_DETAIL_KEYS.length : i;
+  };
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+
+/** A metadata value as Details shows it; "" leaves the row out. */
+function detailText(key: string, value: unknown): string {
+  if (key === "album_seconds") {
+    const seconds = Number(value);
+    return seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : "";
+  }
+  // Lists of people come as objects, which have no readable form here
+  if (Array.isArray(value) && value.some((v) => typeof v === "object")) return "";
+  return formatValue(value).trim();
+}
+
 /** Pretty-print a metadata key into a label */
 function formatKey(key: string): string {
   return key
@@ -109,7 +149,12 @@ function heroMetaLine(item: CollectionItem): string[] {
       parts = [genres(m.genre)];
       break;
     case "vinyl":
-      parts = [formatValue(m.label), genres(m.genres)];
+      // Discogs titles are "Artist - Album"; others need the artist spelled out
+      parts = [
+        item.title.toLowerCase().includes(formatValue(m.artist).toLowerCase()) ? "" : formatValue(m.artist),
+        formatValue(m.label),
+        genres(m.genres),
+      ];
       break;
     default:
       parts = [genres(m.genre)];
@@ -484,9 +529,15 @@ export function ItemDetailPage() {
   const watchedSeasons = readSeasons(metadata.seasons_watched);
   // The overview leads the details panel as prose, so it skips the field grid
   const overview = typeof metadata.overview === "string" ? metadata.overview : "";
-  const detailKeys = metaKeys.filter(
-    (k) => k !== "overview" && !DIGITAL_COPY_KEYS.includes(k) && formatValue(metadata[k]).trim() !== ""
-  );
+  const detailKeys = metaKeys
+    .filter(
+      (k) =>
+        k !== "overview" &&
+        !DIGITAL_COPY_KEYS.includes(k) &&
+        !HIDDEN_DETAIL_KEYS.includes(k) &&
+        detailText(k, metadata[k]) !== ""
+    )
+    .sort(compareDetailKeys);
   const hasDetails = overview || detailKeys.length > 0 || item.notes || (item.tags?.length ?? 0) > 0;
   const onShelfVinyl = item.media_type === "vinyl" && !WANT_STATUSES.includes(item.status ?? "");
   const playCount = item.play_count ?? 0;
@@ -501,7 +552,7 @@ export function ItemDetailPage() {
         />
       )}
       <div className="space-y-6 px-4 pt-4 pb-10 md:px-6 md:pt-6">
-      <section className="item-hero flex flex-col gap-8">
+      <div className="item-hero">
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
             <svg
@@ -521,12 +572,12 @@ export function ItemDetailPage() {
           </Button>
         </div>
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
+        <div className="item-layout">
           {/* The item as its physical object, with its status glow, like on the shelf */}
           <button
             type="button"
             onClick={openArtworkDialog}
-            className={`hero-object shelf-item type-${item.media_type} ${getStatusClass(item.status)} w-40 shrink-0 md:w-52`}
+            className={`hero-object shelf-item type-${item.media_type} ${getStatusClass(item.status)} item-layout-cover`}
             title="Edit artwork"
           >
             <div className="item-cover">
@@ -539,7 +590,7 @@ export function ItemDetailPage() {
             </div>
           </button>
 
-          <div className="min-w-0 flex-1 space-y-3">
+          <div className="item-layout-title min-w-0 space-y-3">
             <p className="hero-overline">{item.media_type}</p>
             <h1 className="text-4xl font-bold tracking-tight text-balance md:text-5xl">
               {item.title}
@@ -642,318 +693,320 @@ export function ItemDetailPage() {
               </p>
             )}
           </div>
-        </div>
-      </section>
 
-      {/* ─── Details (view mode) ─── */}
-      {!isEditing && hasDetails && (
-        <section className="glass-panel space-y-5 p-4 md:p-6">
-          {overview && (
-            <p className="max-w-prose text-sm leading-relaxed md:text-base">{overview}</p>
-          )}
+          <div className="item-layout-rest min-w-0 space-y-6">
+            {/* ─── Details (view mode) ─── */}
+            {!isEditing && hasDetails && (
+              <section className="glass-panel space-y-5 p-4 md:p-6">
+                {overview && (
+                  <p className="max-w-prose text-sm leading-relaxed md:text-base">{overview}</p>
+                )}
 
-          {detailKeys.length > 0 && (
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              {detailKeys.map((key) => (
-                <div key={key}>
-                  <dt className="glass-label">{formatKey(key)}</dt>
-                  <dd className="font-medium">{formatValue(metadata[key])}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-          {item.notes && (
-            <div className="text-sm">
-              <p className="glass-label">Notes</p>
-              <p className="mt-0.5 whitespace-pre-wrap">{item.notes}</p>
-            </div>
-          )}
-
-          {item.tags && item.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {item.tags.map((tag) => (
-                <Badge key={tag} variant="outline" className="text-xs">
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {metadata.source === "rawg" && <RawgCredit />}
-
-      {/* ─── Edit Mode ─── */}
-      {isEditing && (
-        <Card>
-          <CardContent className="space-y-6 pt-6">
-            {/* Status / Rating / Tags / Favorite */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-2">
-                <Label>Status</Label>
-                <Select
-                  value={editFields.status}
-                  onValueChange={(v) =>
-                    setEditFields((prev) => ({ ...prev, status: v ?? "" }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="None">
-                      {(getStatusesForType(item.media_type).find((s) => s.value === editFields.status)?.label ?? editFields.status) || "None"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {getStatusesForType(item.media_type).map((s) => (
-                      <SelectItem key={s.value} value={s.value}>
-                        {s.label}
-                      </SelectItem>
+                {detailKeys.length > 0 && (
+                  <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+                    {detailKeys.map((key) => (
+                      <div key={key}>
+                        <dt className="glass-label">{DETAIL_LABELS[key] ?? formatKey(key)}</dt>
+                        <dd className="font-medium">{detailText(key, metadata[key])}</dd>
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Rating</Label>
-                <Select
-                  value={editFields.rating}
-                  onValueChange={(v) =>
-                    setEditFields((prev) => ({ ...prev, rating: v ?? "" }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="None">
-                      {editFields.rating ? "★".repeat(parseInt(editFields.rating)) : "None"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    <SelectItem value="1">★</SelectItem>
-                    <SelectItem value="2">★★</SelectItem>
-                    <SelectItem value="3">★★★</SelectItem>
-                    <SelectItem value="4">★★★★</SelectItem>
-                    <SelectItem value="5">★★★★★</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="finished-on">Finished on</Label>
-                <Input
-                  id="finished-on"
-                  type="date"
-                  value={editFields.finished_on}
-                  onChange={(e) =>
-                    setEditFields((prev) => ({ ...prev, finished_on: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Tags</Label>
-                <Input
-                  placeholder="rock, favorite, 2024..."
-                  value={editFields.tags}
-                  onChange={(e) =>
-                    setEditFields((prev) => ({ ...prev, tags: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="flex items-end">
-                <Button
-                  variant={editFields.is_favorite ? "secondary" : "outline"}
-                  className="w-full"
-                  onClick={() =>
-                    setEditFields((prev) => ({
-                      ...prev,
-                      is_favorite: !prev.is_favorite,
-                    }))
-                  }
-                >
-                  {editFields.is_favorite ? "★ Favorite" : "☆ Favorite"}
-                </Button>
-              </div>
-            </div>
+                  </dl>
+                )}
 
-            {/* Season tracking — shows only */}
-            {item.media_type === "show" && (
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Current Season</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    placeholder="e.g. 3"
-                    value={seasonFields.current_season}
-                    onChange={(e) =>
-                      setSeasonFields((prev) => ({ ...prev, current_season: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Total Seasons</Label>
-                  {tmdbSeasons ? (
-                    <p className="flex h-9 items-center text-sm">
-                      {seasonFields.total_seasons}
-                      <span className="ml-1.5 text-muted-foreground">from TMDB</span>
-                    </p>
-                  ) : (
-                    <Input
-                      type="number"
-                      min={1}
-                      placeholder="e.g. 5"
-                      value={seasonFields.total_seasons}
-                      onChange={(e) =>
-                        setSeasonFields((prev) => ({ ...prev, total_seasons: e.target.value }))
-                      }
-                    />
-                  )}
-                </div>
-                <div className="col-span-2 space-y-2">
-                  <Label>Seasons Watched</Label>
-                  {parseInt(seasonFields.total_seasons) > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {Array.from({ length: Math.min(parseInt(seasonFields.total_seasons), 60) }, (_, i) => i + 1).map((n) => {
-                        const watched = seasonsWatched.includes(n);
-                        return (
-                          <Button
-                            key={n}
-                            type="button"
-                            size="sm"
-                            variant={watched ? "default" : "outline"}
-                            aria-pressed={watched}
-                            onClick={() => toggleSeason(n)}
-                            className="min-w-12"
-                          >
-                            {watched && "✓ "}S{n}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Couldn't find a season count for this show. Set Total Seasons to tick off the ones you've watched.
-                    </p>
-                  )}
-                </div>
-              </div>
+                {item.notes && (
+                  <div className="text-sm">
+                    <p className="glass-label">Notes</p>
+                    <p className="mt-0.5 whitespace-pre-wrap">{item.notes}</p>
+                  </div>
+                )}
+
+                {item.tags && item.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {item.tags.map((tag) => (
+                      <Badge key={tag} variant="outline" className="text-xs">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
 
-            {/* Notes */}
-            <div className="space-y-2">
-              <Label>Notes</Label>
-              <textarea
-                className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder="Add personal notes..."
-                value={editFields.notes}
-                onChange={(e) =>
-                  setEditFields((prev) => ({ ...prev, notes: e.target.value }))
-                }
-              />
-            </div>
+            {metadata.source === "rawg" && <RawgCredit />}
 
-            {/* Metadata fields */}
-            {metaKeys.length > 0 && (
-              <>
-                <div className="border-t border-border" />
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {metaKeys.map((key) => (
-                    <div key={key} className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-xs text-muted-foreground">
-                          {formatKey(key)}
-                        </Label>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveField(key)}
-                          className="text-muted-foreground hover:text-destructive transition-colors"
-                          title={`Remove ${formatKey(key)}`}
-                        >
-                          <svg
-                            className="h-3.5 w-3.5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth={1.5}
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M6 18L18 6M6 6l12 12"
-                            />
-                          </svg>
-                        </button>
-                      </div>
+            {/* ─── Edit Mode ─── */}
+            {isEditing && (
+              <Card>
+                <CardContent className="space-y-6 pt-6">
+                  {/* Status / Rating / Tags / Favorite */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="space-y-2">
+                      <Label>Status</Label>
+                      <Select
+                        value={editFields.status}
+                        onValueChange={(v) =>
+                          setEditFields((prev) => ({ ...prev, status: v ?? "" }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="None">
+                            {(getStatusesForType(item.media_type).find((s) => s.value === editFields.status)?.label ?? editFields.status) || "None"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {getStatusesForType(item.media_type).map((s) => (
+                            <SelectItem key={s.value} value={s.value}>
+                              {s.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Rating</Label>
+                      <Select
+                        value={editFields.rating}
+                        onValueChange={(v) =>
+                          setEditFields((prev) => ({ ...prev, rating: v ?? "" }))
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="None">
+                            {editFields.rating ? "★".repeat(parseInt(editFields.rating)) : "None"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="1">★</SelectItem>
+                          <SelectItem value="2">★★</SelectItem>
+                          <SelectItem value="3">★★★</SelectItem>
+                          <SelectItem value="4">★★★★</SelectItem>
+                          <SelectItem value="5">★★★★★</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="finished-on">Finished on</Label>
                       <Input
-                        value={metaValues[key]}
+                        id="finished-on"
+                        type="date"
+                        value={editFields.finished_on}
                         onChange={(e) =>
-                          setMetaValues((prev) => ({
+                          setEditFields((prev) => ({ ...prev, finished_on: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Tags</Label>
+                      <Input
+                        placeholder="rock, favorite, 2024..."
+                        value={editFields.tags}
+                        onChange={(e) =>
+                          setEditFields((prev) => ({ ...prev, tags: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <Button
+                        variant={editFields.is_favorite ? "secondary" : "outline"}
+                        className="w-full"
+                        onClick={() =>
+                          setEditFields((prev) => ({
                             ...prev,
-                            [key]: e.target.value,
+                            is_favorite: !prev.is_favorite,
                           }))
                         }
+                      >
+                        {editFields.is_favorite ? "★ Favorite" : "☆ Favorite"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Season tracking — shows only */}
+                  {item.media_type === "show" && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Current Season</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          placeholder="e.g. 3"
+                          value={seasonFields.current_season}
+                          onChange={(e) =>
+                            setSeasonFields((prev) => ({ ...prev, current_season: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Total Seasons</Label>
+                        {tmdbSeasons ? (
+                          <p className="flex h-9 items-center text-sm">
+                            {seasonFields.total_seasons}
+                            <span className="ml-1.5 text-muted-foreground">from TMDB</span>
+                          </p>
+                        ) : (
+                          <Input
+                            type="number"
+                            min={1}
+                            placeholder="e.g. 5"
+                            value={seasonFields.total_seasons}
+                            onChange={(e) =>
+                              setSeasonFields((prev) => ({ ...prev, total_seasons: e.target.value }))
+                            }
+                          />
+                        )}
+                      </div>
+                      <div className="col-span-2 space-y-2">
+                        <Label>Seasons Watched</Label>
+                        {parseInt(seasonFields.total_seasons) > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {Array.from({ length: Math.min(parseInt(seasonFields.total_seasons), 60) }, (_, i) => i + 1).map((n) => {
+                              const watched = seasonsWatched.includes(n);
+                              return (
+                                <Button
+                                  key={n}
+                                  type="button"
+                                  size="sm"
+                                  variant={watched ? "default" : "outline"}
+                                  aria-pressed={watched}
+                                  onClick={() => toggleSeason(n)}
+                                  className="min-w-12"
+                                >
+                                  {watched && "✓ "}S{n}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">
+                            Couldn't find a season count for this show. Set Total Seasons to tick off the ones you've watched.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Notes */}
+                  <div className="space-y-2">
+                    <Label>Notes</Label>
+                    <textarea
+                      className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      placeholder="Add personal notes..."
+                      value={editFields.notes}
+                      onChange={(e) =>
+                        setEditFields((prev) => ({ ...prev, notes: e.target.value }))
+                      }
+                    />
+                  </div>
+
+                  {/* Metadata fields */}
+                  {metaKeys.length > 0 && (
+                    <>
+                      <div className="border-t border-border" />
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {metaKeys.map((key) => (
+                          <div key={key} className="space-y-1">
+                            <div className="flex items-center justify-between">
+                              <Label className="text-xs text-muted-foreground">
+                                {formatKey(key)}
+                              </Label>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveField(key)}
+                                className="text-muted-foreground hover:text-destructive transition-colors"
+                                title={`Remove ${formatKey(key)}`}
+                              >
+                                <svg
+                                  className="h-3.5 w-3.5"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth={1.5}
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M6 18L18 6M6 6l12 12"
+                                  />
+                                </svg>
+                              </button>
+                            </div>
+                            <Input
+                              value={metaValues[key]}
+                              onChange={(e) =>
+                                setMetaValues((prev) => ({
+                                  ...prev,
+                                  [key]: e.target.value,
+                                }))
+                              }
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {/* Add new field */}
+                  <div className="flex items-end gap-2 pt-2 border-t border-border">
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-xs">New Field</Label>
+                      <Input
+                        placeholder="Field name (e.g. director)"
+                        value={newFieldKey}
+                        onChange={(e) => setNewFieldKey(e.target.value)}
                         className="h-8 text-sm"
                       />
                     </div>
-                  ))}
-                </div>
-              </>
+                    <div className="flex-1 space-y-1">
+                      <Label className="text-xs">Value</Label>
+                      <Input
+                        placeholder="Value"
+                        value={newFieldValue}
+                        onChange={(e) => setNewFieldValue(e.target.value)}
+                        className="h-8 text-sm"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddField();
+                          }
+                        }}
+                      />
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddField}
+                      disabled={!newFieldKey.trim()}
+                      className="h-8"
+                    >
+                      Add
+                    </Button>
+                  </div>
+
+                  {/* Save / Cancel */}
+                  <div className="flex gap-2 pt-2 border-t border-border">
+                    <Button onClick={handleSave} disabled={isSaving}>
+                      {isSaving ? "Saving..." : "Save Changes"}
+                    </Button>
+                    <Button variant="outline" onClick={cancelEdit} disabled={isSaving}>
+                      Cancel
+                    </Button>
+                    <div className="flex-1" />
+                    <Button
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setShowDelete(true)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
             )}
-
-            {/* Add new field */}
-            <div className="flex items-end gap-2 pt-2 border-t border-border">
-              <div className="flex-1 space-y-1">
-                <Label className="text-xs">New Field</Label>
-                <Input
-                  placeholder="Field name (e.g. director)"
-                  value={newFieldKey}
-                  onChange={(e) => setNewFieldKey(e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div className="flex-1 space-y-1">
-                <Label className="text-xs">Value</Label>
-                <Input
-                  placeholder="Value"
-                  value={newFieldValue}
-                  onChange={(e) => setNewFieldValue(e.target.value)}
-                  className="h-8 text-sm"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddField();
-                    }
-                  }}
-                />
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleAddField}
-                disabled={!newFieldKey.trim()}
-                className="h-8"
-              >
-                Add
-              </Button>
-            </div>
-
-            {/* Save / Cancel */}
-            <div className="flex gap-2 pt-2 border-t border-border">
-              <Button onClick={handleSave} disabled={isSaving}>
-                {isSaving ? "Saving..." : "Save Changes"}
-              </Button>
-              <Button variant="outline" onClick={cancelEdit} disabled={isSaving}>
-                Cancel
-              </Button>
-              <div className="flex-1" />
-              <Button
-                variant="ghost"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setShowDelete(true)}
-              >
-                Remove
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        </div>
+      </div>
 
       {/* Delete confirmation dialog */}
       <Dialog open={showDelete} onOpenChange={setShowDelete}>

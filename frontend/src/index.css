@@ -561,7 +561,8 @@
 .item-page {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  /* clip, not hidden: hidden would make this a scroller and stop the cover sticking */
+  overflow: clip;
   min-height: 100%;
 }
 
@@ -598,12 +599,55 @@
 }
 
 .item-hero {
-  min-height: 22rem;
-  justify-content: space-between;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* Phone: cover, title, details in one column. Tablet: cover beside the title,
+   details below. Wide: the cover takes the left side and stays put while the
+   details scroll past it. */
+.item-layout {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.item-layout-cover { width: 10rem; }
+
+@media (min-width: 640px) {
+  .item-layout {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+  .item-layout-rest { grid-column: 1 / -1; }
 }
 
 @media (min-width: 768px) {
-  .item-hero { min-height: 26rem; }
+  .item-layout-cover { width: 13rem; }
+}
+
+@media (min-width: 1024px) {
+  .item-hero { gap: 1.5rem; }
+  .item-layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 3rem;
+    align-items: start;
+  }
+  .item-layout-cover {
+    --cover-ratio: 0.68;
+    grid-row: 1 / 3;
+    justify-self: center;
+    position: sticky;
+    top: 2.5rem;
+    /* As big as the column allows, without outgrowing the window */
+    width: min(88%, 30rem, calc((100dvh - 12rem) * var(--cover-ratio)));
+    margin-top: 2.5rem;
+  }
+  .item-layout-cover.type-vinyl,
+  .item-layout-cover.type-audiobook { --cover-ratio: 1; }
+  .item-layout-title,
+  .item-layout-rest { grid-column: 2; }
 }
 
 .hero-overline {
@@ -637,6 +681,14 @@
 .shelf-item.hero-object .item-cover {
   font-size: 4rem;
 }
+
+/* Let the record stick out of its sleeve. The sleeve normally clips it, which
+   leaves only a sliver of its label showing in the corner. */
+.shelf-item.hero-object.type-vinyl .item-cover {
+  overflow: visible;
+  isolation: isolate;
+}
+.shelf-item.hero-object.type-vinyl .item-cover::after { display: none; }
 
 .hero-object-hint {
   position: absolute;
