@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
 const ROUTE_TITLES: Record<string, string> = {
-  "/": "Dashboard",
+  "/": "Home",
   "/search": "Search",
-  "/collection": "Collection",
+  "/collection": "Shelf",
+  "/up-next": "Up Next",
+  "/recommendations": "For You",
   "/turntable": "Turntable",
   "/settings": "Settings",
   "/year-review": "Year in review",
@@ -43,7 +45,7 @@ export function usePageTitle(customTitle?: string) {
       if (type && MEDIA_TYPE_LABELS[type]) {
         title = MEDIA_TYPE_LABELS[type];
       } else {
-        title = "Collection";
+        title = "Shelf";
       }
     } else {
       title = ROUTE_TITLES[location.pathname] || "MediaShelf";

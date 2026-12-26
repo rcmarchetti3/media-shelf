@@ -5,7 +5,7 @@ MediaShelf is a personal library for vinyl, books, audiobooks, movies, TV and do
 - **Voice: a friendly host, never a system.** Speak to the owner in second person, briefly. Real copy: "Welcome back, Rich", "Here's an overview of your collection.", "Your collection is empty.", "Start searching to add items".
 - **Sentence case** for headings, descriptions and buttons ("Recently Added" is the one Title Case section head; keep new ones sentence case unless they name a shelf). **Title Case** for status labels and nav items: "Want to Watch", "TV Shows", "Audiobooks".
 - **Short toasts, one clause:** "Account created!", "Passwords do not match". Errors pass the server's message through, else "Login failed".
-- **No emoji.** Status and rating use typographic glyphs: ✓ completed/watched, ▶ reading/watching, ● owned, ♡ wishlist/want to watch, ✕ dropped; ratings as ★★★☆☆ in `brass`.
+- **No emoji.** Status and rating use typographic glyphs: ✓ completed/watched, ▶ reading/watching, ● owned, ♡ wishlist/want to watch, ✕ dropped; ratings as ★★★☆☆ in `brass`. A favorite is a filled heart.
 - Media types are lowercase in data (`vinyl`, `book`, `show`) and capitalized on display.
 
 ## Visual foundations
@@ -42,7 +42,8 @@ MediaShelf is a personal library for vinyl, books, audiobooks, movies, TV and do
 - Tailwind's 4px scale: `space-2.5` inside controls, `space-4` inside cards, `space-8` between page sections.
 - Controls are compact: `size-control` (32px) for buttons, inputs and tab lists.
 - `radius-lg` is the base for controls; `radius-xl` for cards; `radius-4xl` pills for badges.
-- App shell: `size-sidebar` wood sidebar (desktop ≥ 768px) + `size-header` top bar; below 768px the sidebar becomes a left sheet behind a menu button, and a wood tab bar along the bottom (`TabBar`: Home, Turntable, Search, Up Next, Collection) carries the everyday destinations.
+- App shell: `size-sidebar` wood sidebar (desktop ≥ 768px) + `size-header` top bar; below 768px the sidebar becomes a left sheet behind a menu button, and a floating glass tab bar (`TabBar`: Home, Shelf, For You, Turntable, Search, the same as the iPhone app) carries the everyday destinations.
+- **Glass chrome, wood content.** The header, tab bar, menus, dialogs and toasts are frosted glass (`glass-bar`, `glass-float`, `glass-menu`, `glass-sheet` in `index.css`); shelves, covers, plaques and the sidebar stay solid. Content scrolls behind the bars. `prefers-reduced-transparency` turns the glass solid.
 
 ### Motion and states
 - Transitions are short and physical: 0.18s ease for lift, brightness and overlay.

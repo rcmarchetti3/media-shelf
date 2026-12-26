@@ -1,5 +1,7 @@
+import { Segmented } from "@/components/Segmented";
+import { NavIcon } from "@/components/NavIcon";
 import { useEffect, useState, useCallback } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -57,7 +59,7 @@ export type CollectionSection = "collection" | "up-next";
 
 const SECTION_COPY: Record<CollectionSection, { title: string; blurb: string; empty: string }> = {
   collection: {
-    title: "Collection",
+    title: "Shelf",
     blurb: "Browse and manage your media collection.",
     empty: "No items found.",
   },
@@ -93,6 +95,7 @@ function findLabel(options: { value: string; label: string }[], value: string): 
 
 
 export function CollectionPage({ section = "collection" }: { section?: CollectionSection }) {
+  const navigate = useNavigate();
   const copy = SECTION_COPY[section];
   const scrollKey = `${section}-scroll`;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -292,6 +295,17 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         </Link>
       </div>
 
+      {/* Two halves of the Shelf tab, like the iPhone app */}
+      <Segmented
+        label="Section"
+        value={section}
+        options={[
+          { value: "collection", label: "Collection" },
+          { value: "up-next", label: "Up Next" },
+        ]}
+        onChange={(next: CollectionSection) => navigate(next === "up-next" ? "/up-next" : "/collection")}
+      />
+
       {showComingSoon && <ComingSoonShelf key={mediaType} mediaType={mediaType} onAdded={fetchItems} />}
 
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -380,19 +394,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
           onClick={() => updateFilter("is_favorite", !isFav)}
           title="Favorites"
         >
-          <svg
-            className="h-4 w-4"
-            fill={isFav ? "currentColor" : "none"}
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
-            />
-          </svg>
+          <NavIcon name="Heart" filled={isFav} className="h-4 w-4" />
         </Button>
 
         {/* View mode toggle */}
@@ -400,21 +402,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
           variant={viewMode === "grid" ? "secondary" : "outline"}
           size="icon"
           onClick={() => updateParams({ view: "grid" })}
-          title="Grid view"
+          title="Shelves"
         >
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"
-            />
-          </svg>
+          <NavIcon name="Library" className="h-4 w-4" />
         </Button>
         <Button
           variant={viewMode === "list" ? "secondary" : "outline"}
@@ -524,7 +514,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
                               {item.title}
                             </span>
                             {item.is_favorite && (
-                              <span className="text-yellow-500 text-xs flex-shrink-0">★</span>
+                              <NavIcon name="Heart" filled className="h-3.5 w-3.5 text-primary" />
                             )}
                           </div>
                           {/* Show subtitle on mobile since artist column is hidden */}

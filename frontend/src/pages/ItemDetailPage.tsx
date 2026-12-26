@@ -35,6 +35,7 @@ import { DigitalCopyButton } from "@/components/DigitalCopyButton";
 import { DIGITAL_COPY_KEYS } from "@/lib/digitalCopies";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
 import { useAuth } from "@/lib/auth";
+import { NavIcon } from "@/components/NavIcon";
 import { getStatusClass } from "@/components/ShelfItem";
 
 function getSearchEndpoint(mediaType: string): string {
@@ -543,7 +544,7 @@ export function ItemDetailPage() {
   const playCount = item.play_count ?? 0;
 
   return (
-    <div className="item-page -mx-4 -mt-4 md:-mx-6 md:-mt-6" data-backdrop={item.image_url ? "" : undefined}>
+    <div className="item-page -mx-4 md:-mx-6" data-backdrop={item.image_url ? "" : undefined}>
       {item.image_url && (
         <div
           aria-hidden
@@ -628,7 +629,12 @@ export function ItemDetailPage() {
                   {seasonFields.total_seasons ? ` of ${seasonFields.total_seasons}` : ""}
                 </span>
               )}
-              {item.is_favorite && <span className="glass-pill">★ Favorite</span>}
+              {item.is_favorite && (
+                <span className="glass-pill">
+                  <NavIcon name="Heart" filled className="h-3.5 w-3.5 text-primary" />
+                  Favorite
+                </span>
+              )}
               {item.rating && (
                 <span className="px-1 text-primary" aria-label={`${item.rating} of 5 stars`}>
                   {renderStars(item.rating)}
@@ -817,7 +823,8 @@ export function ItemDetailPage() {
                           }))
                         }
                       >
-                        {editFields.is_favorite ? "★ Favorite" : "☆ Favorite"}
+                        <NavIcon name="Heart" filled={editFields.is_favorite} className="h-4 w-4" />
+                        Favorite
                       </Button>
                     </div>
                   </div>

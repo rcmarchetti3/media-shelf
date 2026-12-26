@@ -8,7 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { RecordSearch } from "@/components/RecordSearch";
-import { collectionNavItems, icons } from "@/components/layout/nav-items";
+import { NavIcon } from "@/components/NavIcon";
+import { collectionNavItems } from "@/components/layout/nav-items";
 import { useTurntable } from "@/hooks/useTurntable";
 import { minutesLeft } from "@/lib/tuneshine";
 import { WANT_STATUSES } from "@/lib/statuses";
@@ -16,21 +17,6 @@ import type { CollectionItem, CollectionStats, Play } from "@/lib/types";
 
 /** Enough plays that a full plank survives deduping repeat spins of one record. */
 const RECENT_PLAYS = 18;
-
-function PlaqueIcon({ name }: { name: string }) {
-  return (
-    <svg
-      className="h-4 w-4 shrink-0 text-primary-foreground/60"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      aria-hidden="true"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d={icons[name]} />
-    </svg>
-  );
-}
 
 /** One cover per record, newest play first, so a record you spun twice shows once. */
 function playedShelf(plays: Play[]) {
@@ -96,7 +82,7 @@ export function DashboardPage() {
                   aria-label={`${p.label}: ${p.count}`}
                   className="stat-plaque stat-plaque-link inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5"
                 >
-                  <PlaqueIcon name={p.icon} />
+                  <NavIcon name={p.icon} className="h-4 w-4 text-primary-foreground/60" />
                   <span className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/70">
                     {p.label}
                   </span>
@@ -105,6 +91,17 @@ export function DashboardPage() {
                   </span>
                 </Link>
               ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link to="/up-next" className="glass-pill glass-pill-action">
+            <NavIcon name="Heart" className="h-4 w-4 text-primary" />
+            Up Next
+          </Link>
+          <Link to="/year-review" className="glass-pill glass-pill-action">
+            <NavIcon name="Calendar" className="h-4 w-4 text-primary" />
+            Year in review
+          </Link>
         </div>
       </div>
 
