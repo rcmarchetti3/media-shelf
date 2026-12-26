@@ -381,6 +381,11 @@ enum MockRouter {
         case ("PATCH", "/users/me"):
             let u = store.updateUser(displayName: json["display_name"]?.displayString, email: json["email"]?.displayString)
             return ok(UserListItem(id: u.id, username: u.username, displayName: u.displayName, role: u.role))
+        case ("POST", "/users/me/password"):
+            guard json["current_password"]?.displayString == MockServer.password else {
+                return error(400, "Current password is wrong")
+            }
+            return Reply(status: 204, body: Data())
         default:
             return error(404, "Not found")
         }

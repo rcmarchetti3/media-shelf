@@ -57,6 +57,11 @@ struct UserUpdateRequest: Encodable, Sendable {
     var email: String?
 }
 
+struct PasswordChangeRequest: Encodable, Sendable {
+    let currentPassword: String
+    let newPassword: String
+}
+
 // MARK: - Collection (schemas/collection.py)
 
 struct CollectionItem: Codable, Identifiable, Sendable, Hashable {

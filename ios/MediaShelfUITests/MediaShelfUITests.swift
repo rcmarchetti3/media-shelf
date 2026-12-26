@@ -392,10 +392,37 @@ final class MediaShelfUITests: XCTestCase {
         // Last in the list. On iPhone Duo's outer display it starts below the
         // fold, and a list doesn't create rows until they're near the screen.
         let signOut = app.buttons["settings.signOut"]
-        for _ in 0..<4 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
+        // Swipe the list itself. The unfolded Duo shows Settings as a sheet, and
+        // swiping the whole app there never scrolled it.
+        let list = app.descendants(matching: .any)["settings.list"].firstMatch
+        for _ in 0..<4 where !(signOut.exists && signOut.isHittable) { list.swipeUp() }
         assertExists(signOut, "No Sign out button", in: app)
         signOut.tap()
         assertExists(app.textFields["login.username"], "Should land on sign in", in: app)
+    }
+
+    @MainActor
+    func testChangePassword() {
+        let app = launch()
+        openTab("Settings", in: app, expecting: app.navigationBars["Settings"])
+        app.buttons["settings.changePassword"].tap()
+        let current = app.secureTextFields["password.current"]
+        assertExists(current, "No current password field", in: app)
+
+        func fill(_ id: String, _ text: String) {
+            app.secureTextFields[id].tap()
+            app.secureTextFields[id].typeText(text)
+        }
+        fill("password.current", "not-it")
+        fill("password.new", "new-shelf-pass")
+        fill("password.confirm", "new-shelf-pass")
+        app.buttons["password.save"].tap()
+        assertExists(app.staticTexts["Current password is wrong"], "Should say why", in: app)
+
+        // Typing into a secure field that lost focus replaces what was there.
+        fill("password.current", "shelf-tester-2026")
+        app.buttons["password.save"].tap()
+        assertExists(app.staticTexts["Password changed."], "Should confirm", in: app)
     }
 
     // MARK: Helpers

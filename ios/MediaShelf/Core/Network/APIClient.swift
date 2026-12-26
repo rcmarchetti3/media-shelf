@@ -337,6 +337,11 @@ actor APIClient {
         try await send(.patch, "/users/me", body: update)
     }
 
+    /// POST /users/me/password. 400 when the current password is wrong.
+    func changePassword(_ change: PasswordChangeRequest) async throws {
+        try await sendVoid(.post, "/users/me/password", body: change)
+    }
+
     /// GET /users/{id}/collection
     func userCollection(_ userId: UUID, page: Int = 1, pageSize: Int = 24) async throws -> CollectionPage {
         try await send(
