@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
+import { passkeysAvailable, wasCancelled } from "@/lib/passkeys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,11 +18,29 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 
 export function LoginPage() {
   usePageTitle("Login");
-  const { login } = useAuth();
+  const { login, loginWithPasskey } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  const [hasPasskeys, setHasPasskeys] = useState(false);
+
+  useEffect(() => {
+    passkeysAvailable().then(setHasPasskeys);
+  }, []);
+
+  const handlePasskey = async () => {
+    setIsLoading(true);
+    try {
+      await loginWithPasskey();
+      navigate("/");
+    } catch (err) {
+      if (!wasCancelled(err)) toast.error(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +91,11 @@ export function LoginPage() {
             <Button type="submit" className="w-full" disabled={isLoading}>
               {isLoading ? "Signing in..." : "Sign in"}
             </Button>
+            {hasPasskeys && (
+              <Button type="button" variant="outline" className="w-full" disabled={isLoading} onClick={handlePasskey}>
+                Sign in with a passkey
+              </Button>
+            )}
             <p className="text-sm text-muted-foreground">
               Don't have an account?{" "}
               <Link to="/register" className="text-primary hover:underline">

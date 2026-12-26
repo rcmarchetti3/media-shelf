@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { apiFetch, ApiError } from "@/lib/api";
+import { PasskeysCard } from "@/components/PasskeysCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -211,6 +212,8 @@ export function SettingsPage() {
               </Button>
             </CardContent>
           </Card>
+
+          <PasskeysCard />
         </TabsContent>
 
         <TabsContent value="appearance">

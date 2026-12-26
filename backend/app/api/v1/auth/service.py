@@ -1,9 +1,11 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 from jose import JWTError, jwt
 
 from app.config import settings
+from app.schemas.auth import TokenResponse
 
 
 def hash_password(password: str) -> str:
@@ -30,6 +32,14 @@ def create_refresh_token(data: dict) -> str:
     )
     to_encode.update({"exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm="HS256")
+
+
+def make_tokens(user_id: uuid.UUID) -> TokenResponse:
+    token_data = {"sub": str(user_id)}
+    return TokenResponse(
+        access_token=create_access_token(token_data),
+        refresh_token=create_refresh_token(token_data),
+    )
 
 
 def decode_token(token: str) -> dict | None:

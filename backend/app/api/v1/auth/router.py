@@ -17,23 +17,16 @@ from app.schemas.auth import (
     UserResponse,
 )
 
+from .passkeys import router as passkeys_router
 from .service import (
-    create_access_token,
-    create_refresh_token,
     decode_token,
     hash_password,
+    make_tokens,
     verify_password,
 )
 
 router = APIRouter()
-
-
-def _make_tokens(user_id: uuid.UUID) -> TokenResponse:
-    token_data = {"sub": str(user_id)}
-    return TokenResponse(
-        access_token=create_access_token(token_data),
-        refresh_token=create_refresh_token(token_data),
-    )
+router.include_router(passkeys_router, prefix="/passkeys")
 
 
 def _require_invite(is_first_user: bool, invite_code: str | None) -> None:
@@ -90,7 +83,7 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
     await db.commit()
     await db.refresh(user)
 
-    return _make_tokens(user.id)
+    return make_tokens(user.id)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -110,7 +103,7 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
             detail="Account is deactivated",
         )
 
-    return _make_tokens(user.id)
+    return make_tokens(user.id)
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -132,7 +125,7 @@ async def refresh(data: RefreshRequest, db: AsyncSession = Depends(get_db)):
             detail="User not found or deactivated",
         )
 
-    return _make_tokens(user.id)
+    return make_tokens(user.id)
 
 
 @router.get("/me", response_model=UserResponse)
