@@ -65,6 +65,42 @@ actor APIClient {
         return tokens
     }
 
+    /// GET /auth/passkeys/available. Whether the server has them turned on.
+    func passkeysAvailable() async throws -> Bool {
+        try await send(.get, "/auth/passkeys/available", authenticated: false)
+    }
+
+    /// POST /auth/passkeys/login/options
+    func passkeySignInOptions() async throws -> PasskeyChallenge {
+        try await send(.post, "/auth/passkeys/login/options", authenticated: false)
+    }
+
+    /// POST /auth/passkeys/login
+    func login(passkey answer: PasskeyAnswer) async throws {
+        let tokens: TokenResponse = try await send(.post, "/auth/passkeys/login", body: answer, authenticated: false)
+        store(tokens)
+    }
+
+    /// GET /auth/passkeys
+    func passkeys() async throws -> [Passkey] {
+        try await send(.get, "/auth/passkeys")
+    }
+
+    /// POST /auth/passkeys/options
+    func newPasskeyOptions(currentPassword: String) async throws -> PasskeyChallenge {
+        try await send(.post, "/auth/passkeys/options", body: PasskeyOptionsRequest(currentPassword: currentPassword))
+    }
+
+    /// POST /auth/passkeys
+    func addPasskey(_ answer: PasskeyAnswer) async throws -> Passkey {
+        try await send(.post, "/auth/passkeys", body: answer)
+    }
+
+    /// DELETE /auth/passkeys/{id}
+    func removePasskey(_ id: UUID) async throws {
+        try await sendVoid(.delete, "/auth/passkeys/\(id.uuidString.lowercased())")
+    }
+
     /// GET /auth/me
     func me() async throws -> User {
         try await send(.get, "/auth/me")

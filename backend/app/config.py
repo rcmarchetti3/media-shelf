@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     REGISTRATION_INVITE_CODE: str = ""
     # Public https address of the web app. Passkeys only work there ("" = off)
     PASSKEY_ORIGIN: str = ""
+    # Apple developer team that signs the iPhone app. Lets the app open this
+    # site's links and use its passkeys ("" = off)
+    APPLE_TEAM_ID: str = ""
     DISCOGS_TOKEN: str = ""
     TMDB_API_KEY: str = ""
     # Country for "Coming soon" release dates and streaming services (ISO 3166-1)

@@ -3,6 +3,7 @@
 // web app doesn't need. Same layout at every size: the logo standing on a
 // shelf, then a short form.
 
+import AuthenticationServices
 import SwiftUI
 
 struct LoginView: View {
@@ -13,6 +14,8 @@ struct LoginView: View {
     @State private var password = ""
     @State private var isWorking = false
     @State private var showRegister = false
+    @State private var hasPasskeys = false
+    @Environment(\.authorizationController) private var authorizationController
 
     var body: some View {
         NavigationStack {
@@ -63,6 +66,14 @@ struct LoginView: View {
                     }
                     .disabled(!canSubmit || isWorking)
                     .accessibilityIdentifier("login.submit")
+                    if hasPasskeys {
+                        Button {
+                            Task { await submitPasskey() }
+                        } label: {
+                            Label("Sign in with a passkey", systemImage: "person.badge.key").frame(maxWidth: .infinity)
+                        }
+                        .disabled(isWorking)
+                    }
                 }
                 .shelfRow()
                 Section {
@@ -72,6 +83,7 @@ struct LoginView: View {
                 .shelfRow()
             }
             .shelfBackground()
+            .task(id: serverURL) { await checkPasskeys() }
             .sheet(isPresented: $showRegister) {
                 RegisterView(serverURL: serverURL)
             }
@@ -102,6 +114,20 @@ struct LoginView: View {
     private var canSubmit: Bool {
         !serverURL.trimmingCharacters(in: .whitespaces).isEmpty
             && !username.isEmpty && !password.isEmpty
+    }
+
+    private func checkPasskeys() async {
+        hasPasskeys = false
+        guard Passkeys.work(on: ServerConfig.apiBaseURL(from: serverURL)) else { return }
+        ServerConfig.urlString = serverURL
+        hasPasskeys = (try? await APIClient.shared.passkeysAvailable()) ?? false
+    }
+
+    private func submitPasskey() async {
+        isWorking = true
+        defer { isWorking = false }
+        ServerConfig.urlString = serverURL
+        await auth.signInWithPasskey { try await authorizationController.performRequest($0) }
     }
 
     private func submit() async {

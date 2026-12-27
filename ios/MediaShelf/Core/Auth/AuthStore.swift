@@ -78,6 +78,21 @@ final class AuthStore {
         }
     }
 
+    /// `sheet` shows the system's passkey sheet. Closing it changes nothing.
+    func signInWithPasskey(_ sheet: Passkeys.Sheet) async {
+        lastError = nil
+        do {
+            let challenge = try await api.passkeySignInOptions()
+            let result = try await sheet(Passkeys.signInRequest(challenge.options))
+            try await api.login(passkey: PasskeyAnswer(
+                challengeId: challenge.challengeId, credential: Passkeys.answer(result)))
+            clearKeptOnPhone()
+            state = .signedIn(try await api.me())
+        } catch {
+            if !Passkeys.wasCancelled(error) { lastError = error.localizedDescription }
+        }
+    }
+
     func register(_ request: RegisterRequest) async {
         lastError = nil
         do {

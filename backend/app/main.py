@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -47,3 +47,17 @@ async def health():
     async with async_session() as session:
         await session.execute(text("SELECT 1"))
     return {"status": "healthy"}
+
+
+@app.get("/.well-known/apple-app-site-association")
+async def apple_app_site_association():
+    """Tells iOS which app may open this site's links and use its passkeys."""
+    if not settings.APPLE_TEAM_ID:
+        raise HTTPException(status_code=404, detail="Not set up")
+    app_id = f"{settings.APPLE_TEAM_ID}.com.rcmarchetti.mediashelf"
+    return {
+        "applinks": {
+            "details": [{"appIDs": [app_id], "components": [{"/": "/turntable"}, {"/": "/collection/*"}]}]
+        },
+        "webcredentials": {"apps": [app_id]},
+    }
