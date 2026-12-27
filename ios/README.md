@@ -27,11 +27,11 @@ Put your Apple team ID in `Team.xcconfig` (gitignored, one line: `DEVELOPMENT_TE
 
 On a paid team the app can open `https://shelf.marchettimedia.com/turntable?spin=<id>` and `/collection/<id>` links itself, so the Claude widget's **Spin this** goes to the app instead of Safari. It can also sign in with the passkeys made on the web app. Apple doesn't allow either with free signing, so they're a separate spec:
 
-1. Put the paid team's ID in `Team.xcconfig`. It isn't the same as the free Personal Team's.
+1. Put the paid team's ID in `Team.xcconfig`. A Personal Team that was upgraded can keep its ID, so it may already be right. If Xcode still lists only the free team, sign out and back in under Settings > Accounts.
 2. Set `APPLE_TEAM_ID` in the server's `.env` and deploy. The server then answers `/.well-known/apple-app-site-association`, which tells iOS this app belongs to the site. Passkeys also need `PASSKEY_ORIGIN`.
 3. `xcodegen generate --spec project-links.yml`, then run. iOS reads the server's file when it installs the app, through Apple's cache, so do step 2 first.
 
-If the free build is still on the phone, delete it first: iOS won't replace an app with one signed by another team. You sign in again afterwards; nothing is stored only in the app except the last picks.
+If the team ID changed, delete the old app from the phone first: iOS won't replace an app with one signed by another team. You sign in again afterwards; nothing is stored only in the app except the last picks.
 
 ### How long a build lasts, and other phones
 
