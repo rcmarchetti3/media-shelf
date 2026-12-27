@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var isSaving = false
     @State private var kidsName = ""
+    @State private var hasPasskeys = false
 
     private let api = APIClient.shared
 
@@ -39,6 +40,7 @@ struct SettingsView: View {
                     }
                     NavigationLink("Change password") { ChangePasswordView() }
                         .accessibilityIdentifier("settings.changePassword")
+                    if hasPasskeys { NavigationLink("Passkeys") { PasskeysView() } }
                 }
                 .shelfRow()
 
@@ -127,6 +129,9 @@ struct SettingsView: View {
     }
 
     private func load() async {
+        if Passkeys.work(on: ServerConfig.apiBaseURL) {
+            hasPasskeys = (try? await api.passkeysAvailable()) ?? false
+        }
         if let user = auth.user {
             displayName = user.displayName
             email = user.email

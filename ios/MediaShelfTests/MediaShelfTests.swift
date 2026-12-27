@@ -432,3 +432,52 @@ struct ItemDetailFieldTests {
         #expect(try record("Miles Davis - Kind of Blue").metaLine == "Columbia · Jazz, Instrumental")
     }
 }
+
+// MARK: - Passkeys
+
+struct PasskeyTests {
+    @Test("Only the linked site over https has passkeys")
+    func whereTheyWork() {
+        let site = "shelf.example.com"
+        #expect(Passkeys.work(on: URL(string: "https://shelf.example.com/api/v1"), linkedSite: site))
+        #expect(!Passkeys.work(on: URL(string: "http://rj-server:8084/api/v1"), linkedSite: site))
+        #expect(!Passkeys.work(on: URL(string: "https://shelf.example.com/api/v1"), linkedSite: nil))
+        #expect(!Passkeys.work(on: nil, linkedSite: site))
+    }
+
+    @Test("Base64 as passkeys write it goes both ways")
+    func base64URL() {
+        let bytes = Data([0xfb, 0xff, 0xfe, 0x01])
+        #expect(bytes.base64URL == "-__-AQ")
+        #expect(Data(base64URL: "-__-AQ") == bytes)
+    }
+
+    @Test("The server's options become the system's requests")
+    func requests() throws {
+        let signIn = try Passkeys.signInRequest(.object(["rpId": .string("shelf.example.com"), "challenge": .string("AQID")]))
+        #expect(signIn.challenge == Data([1, 2, 3]))
+        #expect(signIn.relyingPartyIdentifier == "shelf.example.com")
+
+        let new = try Passkeys.newPasskeyRequest(.object([
+            "rp": .object(["id": .string("shelf.example.com"), "name": .string("MediaShelf")]),
+            "user": .object(["id": .string("BAU"), "name": .string("tester")]),
+            "challenge": .string("AQID"),
+            "excludeCredentials": .array([.object(["id": .string("Bg"), "type": .string("public-key")])]),
+        ]))
+        #expect(new.userID == Data([4, 5]))
+        #expect(new.excludedCredentials?.map(\.credentialID) == [Data([6])])
+        #expect(throws: Passkeys.Failure.self) { try Passkeys.signInRequest(.object([:])) }
+    }
+
+    @Test("The answer keeps the names the server expects")
+    func answer() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let credential = Passkeys.credential(id: Data([1]), response: ["clientDataJSON": Data([2]), "userHandle": nil])
+        let json = String(decoding: try encoder.encode(PasskeyAnswer(challengeId: "c", credential: credential)), as: UTF8.self)
+        #expect(json.contains("\"challenge_id\":\"c\""))
+        #expect(json.contains("\"rawId\":\"AQ\""))
+        #expect(json.contains("\"clientDataJSON\":\"Ag\""))
+        #expect(!json.contains("userHandle"))
+    }
+}

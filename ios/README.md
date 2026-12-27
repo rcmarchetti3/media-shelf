@@ -23,20 +23,27 @@ Put your Apple team ID in `Team.xcconfig` (gitignored, one line: `DEVELOPMENT_TE
 
 `MediaShelfWidget` shows the last Turntable picks in small, medium, and large. Tapping a record opens it in the app, **Spin this** logs a play, and the arrow asks for new picks. It works with free signing because it opens its own app with `mediashelf://` links. It reads the server's public Turntable feed, which needs `PUBLIC_YEAR_USER` on the server, from the address in `MediaShelfServer` in `project.yml`.
 
-### Website links for the Claude widget (needs the paid Apple Developer Program)
+### Website links and passkeys (needs the paid Apple Developer Program)
 
-The widget's **Spin this** button opens `https://shelf.marchettimedia.com/turntable?spin=<id>`. For that to open the app instead of Safari, the app has to claim the site's links, and Apple only allows that on a paid team. So it's a separate spec, left out of the normal build:
+On a paid team the app can open `https://shelf.marchettimedia.com/turntable?spin=<id>` and `/collection/<id>` links itself, so the Claude widget's **Spin this** goes to the app instead of Safari. It can also sign in with the passkeys made on the web app. Apple doesn't allow either with free signing, so they're a separate spec:
 
-1. Generate with `xcodegen generate --spec project-links.yml` and pick the paid team.
-2. Add `frontend/public/.well-known/apple-app-site-association` with that team's ID, then deploy the site:
+1. Put the paid team's ID in `Team.xcconfig`. It isn't the same as the free Personal Team's.
+2. Set `APPLE_TEAM_ID` in the server's `.env` and deploy. The server then answers `/.well-known/apple-app-site-association`, which tells iOS this app belongs to the site. Passkeys also need `PASSKEY_ORIGIN`.
+3. `xcodegen generate --spec project-links.yml`, then run. iOS reads the server's file when it installs the app, through Apple's cache, so do step 2 first.
 
-   ```json
-   {"applinks": {"details": [{"appIDs": ["TEAMID.com.rcmarchetti.mediashelf"], "components": [{"/": "/turntable"}, {"/": "/collection/*"}]}]}}
-   ```
+If the free build is still on the phone, delete it first: iOS won't replace an app with one signed by another team. You sign in again afterwards; nothing is stored only in the app except the last picks.
 
-3. Reinstall the app. iOS reads the file at install time.
+### How long a build lasts, and other phones
 
-With free signing the app stops opening after 7 days; run it from Xcode again to renew it. To test links without a paid team: `xcrun simctl openurl booted 'mediashelf://turntable?spin=<id>'`.
+| How | Lasts | Getting it on a phone |
+| --- | --- | --- |
+| Free signing | 7 days | Plug in, press Run |
+| Paid team, Run from Xcode | About a year | Plug in once per phone, turn on Developer Mode |
+| TestFlight | 90 days a build | Upload from Xcode; the phone updates over the air |
+
+For TestFlight, make the app in App Store Connect with the bundle ID `com.rcmarchetti.mediashelf`, then Product > Archive > Distribute App > TestFlight Internal Only. Internal testers have to be users in App Store Connect, and their builds skip Apple's review. Every phone needs iOS 27.
+
+To test links without a paid team: `xcrun simctl openurl booted 'mediashelf://turntable?spin=<id>'`.
 
 ## First launch
 
@@ -100,6 +107,5 @@ Turntable picks, "What should I watch?", "Recommended for you" and "You might li
 
 ## Not done yet
 
-- Changing your password. The web page has a form for it, but the server ignores the password it sends.
 - Household admin in Settings lists users but doesn't edit them yet.
 - Offline cache. Everything fetches live.

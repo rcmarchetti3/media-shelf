@@ -1,5 +1,6 @@
-# The normal project plus website links (Associated Domains), which need a
-# paid Apple Developer team. See "Website links" in README.md.
+# The normal project plus website links and passkeys (Associated Domains),
+# which need a paid Apple Developer team. See "Website links and passkeys" in
+# README.md.
 # Run `xcodegen generate --spec project-links.yml`.
 
 include:
@@ -7,8 +8,14 @@ include:
 
 targets:
   MediaShelf:
+    info:
+      path: MediaShelf/Info.plist
+      properties:
+        # The one site whose passkeys this build can use.
+        MediaShelfLinkedSite: shelf.marchettimedia.com
     entitlements:
       path: MediaShelf/MediaShelf.entitlements
       properties:
         com.apple.developer.associated-domains:
           - applinks:shelf.marchettimedia.com
+          - webcredentials:shelf.marchettimedia.com
