@@ -9,6 +9,7 @@
 
 import AuthenticationServices
 import Foundation
+import SwiftUI
 
 struct PasskeyChallenge: Codable, Sendable {
     let challengeId: String
