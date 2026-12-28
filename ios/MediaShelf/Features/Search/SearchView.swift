@@ -306,7 +306,8 @@ struct SearchResultPreview: View {
                 if visit != nil {
                     TheaterVisitFields(visit: Binding(
                         get: { visit ?? TheaterVisit() },
-                        set: { visit = $0 }))
+                        // A field closing after the toggle goes off mustn't turn it back on.
+                        set: { if visit != nil { visit = $0 } }))
                         .foregroundStyle(Theme.foreground)
                 }
             }
