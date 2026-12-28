@@ -134,10 +134,10 @@ async def get_items(
         sort_column = func.coalesce(CollectionItem.shelved_at, CollectionItem.added_at)
     else:
         sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
-    if sort_order == "asc":
-        query = query.order_by(sort_column.asc())
-    else:
-        query = query.order_by(sort_column.desc())
+    direction = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    # Unrated and undated ones go last either way. The id keeps ties, like two
+    # movies seen the same day, from repeating or going missing between pages.
+    query = query.order_by(direction.nulls_last(), CollectionItem.id)
 
     # Pagination
     offset = (page - 1) * page_size

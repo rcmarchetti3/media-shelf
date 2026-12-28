@@ -55,6 +55,13 @@ const SORT_OPTIONS = [
   { value: "rating", label: "Rating" },
 ];
 
+/** Plus the day you saw or finished it, where things can be finished: not vinyl, not Up Next. */
+function sortOptionsFor(section: CollectionSection, mediaType: string) {
+  if (section === "up-next" || mediaType === "vinyl") return SORT_OPTIONS;
+  const watched = ["movie", "documentary", "show"].includes(mediaType);
+  return [...SORT_OPTIONS, { value: "finished_at", label: watched ? "Date Watched" : "Date Finished" }];
+}
+
 export type CollectionSection = "collection" | "up-next";
 
 const SECTION_COPY: Record<CollectionSection, { title: string; blurb: string; empty: string }> = {
@@ -106,7 +113,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   const page = parseInt(searchParams.get("page") || "1");
   const mediaType = searchParams.get("type") || "all";
   const statusFilter = searchParams.get("status") || "all";
-  const sortBy = searchParams.get("sort") || "added_at";
+  const sortOptions = sortOptionsFor(section, mediaType);
+  const sortParam = searchParams.get("sort");
+  const sortBy = sortOptions.find((o) => o.value === sortParam)?.value ?? "added_at";
   const sortOrder = (searchParams.get("order") || "desc") as "asc" | "desc";
   const q = searchParams.get("q") || "";
   const isFav = searchParams.get("fav") === "true";
@@ -349,10 +358,10 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
           onValueChange={(v) => updateFilter("sort_by", v)}
         >
           <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-36">
-            <SelectValue placeholder="Date Added">{findLabel(SORT_OPTIONS, sortBy)}</SelectValue>
+            <SelectValue placeholder="Date Added">{findLabel(sortOptions, sortBy)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {SORT_OPTIONS.map((s) => (
+            {sortOptions.map((s) => (
               <SelectItem key={s.value} value={s.value}>
                 {s.label}
               </SelectItem>

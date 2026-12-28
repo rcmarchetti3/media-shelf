@@ -289,7 +289,13 @@ enum MockRouter {
             return ok(store.user)
 
         case ("GET", "/collection"):
-            return ok(listCollection(components.queryItems ?? [], from: store.items))
+            let finished = store.discovery { $0.finished }
+            let items = store.items.map { item in
+                var item = item
+                item.finishedAt = finished[item.id]
+                return item
+            }
+            return ok(listCollection(components.queryItems ?? [], from: items))
 
         case ("GET", "/collection/stats"):
             // What's owned: want-list items are left out, like the server does.
@@ -510,6 +516,13 @@ enum MockRouter {
             items.sort { descending ? $0.title > $1.title : $0.title < $1.title }
         case "rating":
             items.sort { descending ? ($0.rating ?? 0) > ($1.rating ?? 0) : ($0.rating ?? 0) < ($1.rating ?? 0) }
+        case "finished_at":
+            // Undated ones go last either way.
+            let missing: Date = descending ? .distantPast : .distantFuture
+            items.sort {
+                let (a, b) = ($0.finishedAt ?? missing, $1.finishedAt ?? missing)
+                return descending ? a > b : a < b
+            }
         default:
             items.sort { descending ? $0.addedAt > $1.addedAt : $0.addedAt < $1.addedAt }
         }
