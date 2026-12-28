@@ -7,9 +7,9 @@
 // scroll, zoom transition). Search uses ShelvedGrid directly.
 //
 // Columns: the inner display uses an even count so the grid splits cleanly
-// across the hinge when iPhone Duo is half open: 6 on the Shelf tab, which
-// has the whole display and should show a lot, and 4 for the shorter shelves
-// on other screens. The outer display has no hinge, so it uses 3.
+// across the hinge when iPhone Duo is half open: 6 on the Shelf and Search
+// tabs, which have the whole display and should show a lot, and 4 for the
+// shorter shelves on other screens. The outer display has no hinge, so it uses 3.
 //
 // Motion: when a row first appears, the plank slides in from the leading
 // edge and the covers drop onto it one after another. As rows scroll
@@ -28,7 +28,7 @@ struct ShelfGrid: View {
     /// Where each title's download stands, on Up Next.
     var downloads: [UUID: DownloadsModel.Entry] = [:]
 
-    /// The Shelf tab itself, on the inner display.
+    /// The Shelf and Search tabs, on the inner display.
     static let fullWidthColumns = 6
     static let regularColumns = 4
     static let compactColumns = 3
@@ -135,7 +135,7 @@ extension View {
     /// Marks this view as the source of a zoom navigation transition when
     /// a namespace is provided; otherwise leaves it alone.
     @ViewBuilder
-    func zoomSource(id: UUID, in namespace: Namespace.ID?) -> some View {
+    func zoomSource(id: some Hashable, in namespace: Namespace.ID?) -> some View {
         if let namespace {
             matchedTransitionSource(id: id, in: namespace)
         } else {
