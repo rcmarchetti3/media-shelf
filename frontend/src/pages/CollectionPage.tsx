@@ -393,16 +393,6 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         >
           <NavIcon name="Heart" filled={isFav} className="h-4 w-4" />
         </Button>
-        {canFilterTheaters && (
-          <Button
-            variant={inTheaters ? "secondary" : "outline"}
-            onClick={() => updateFilter("seen_in_theaters", !inTheaters)}
-            aria-pressed={inTheaters}
-          >
-            <NavIcon name="Ticket" className={inTheaters ? "h-4 w-4 text-primary" : "h-4 w-4"} />
-            {inTheaters && "✓ "}Saw in theaters
-          </Button>
-        )}
 
         {/* View mode toggle */}
         <Button
@@ -433,6 +423,16 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
             />
           </svg>
         </Button>
+        {canFilterTheaters && (
+          <Button
+            variant={inTheaters ? "secondary" : "outline"}
+            onClick={() => updateFilter("seen_in_theaters", !inTheaters)}
+            aria-pressed={inTheaters}
+          >
+            <NavIcon name="Ticket" className={inTheaters ? "h-4 w-4 text-primary" : "h-4 w-4"} />
+            {inTheaters && "✓ "}Saw in theaters
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
