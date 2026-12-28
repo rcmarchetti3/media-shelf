@@ -442,6 +442,30 @@ struct ShelfModelAgainstMock {
         #expect(model.availableStatuses == MediaType.vinyl.statuses)
     }
 
+    @Test("Saw in theaters narrows movies, and other types drop it")
+    func theatersFilter() async throws {
+        let api = freshClient()
+        let movie = try #require(MockFixtures.items.first { $0.title == "Superbad" })
+        let model = ShelfModel(api: api)
+        #expect(!model.canFilterTheaters)
+        model.mediaType = .movie
+        #expect(model.canFilterTheaters)
+        #expect(await eventually { model.total == 1 })
+
+        model.theatersOnly = true
+        #expect(model.upcomingType == nil)
+        #expect(await eventually { model.total == 0 && !model.isLoading })
+
+        _ = try await api.updateCollectionItem(movie.id, fields: ["seen_in_theaters": .bool(true)])
+        await model.refresh()
+        #expect(model.items.map(\.title) == ["Superbad"])
+
+        model.mediaType = .documentary
+        #expect(model.theatersOnly)
+        model.mediaType = .show
+        #expect(!model.theatersOnly)
+    }
+
     @Test("Collection leaves out what you only want; Up Next is only that")
     func sections() async {
         let model = ShelfModel(api: freshClient())

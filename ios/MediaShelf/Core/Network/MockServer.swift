@@ -501,6 +501,7 @@ enum MockRouter {
         if !only.isEmpty { items = items.filter { only.contains($0.status ?? "") } }
         items = items.filter { !except.contains($0.status ?? "") }
         if query["is_favorite"] == "true" { items = items.filter(\.isFavorite) }
+        if query["seen_in_theaters"] == "true" { items = items.filter { $0.seenInTheaters == true } }
         if let q = query["q"]?.lowercased(), !q.isEmpty { items = items.filter { $0.title.lowercased().contains(q) } }
 
         let descending = (query["sort_order"] ?? "desc") == "desc"

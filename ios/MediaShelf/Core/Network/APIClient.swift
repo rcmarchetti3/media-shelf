@@ -120,6 +120,7 @@ actor APIClient {
         var statuses: [ItemStatus] = []
         var excludedStatuses: [ItemStatus] = []
         var isFavorite: Bool? = nil
+        var seenInTheaters: Bool? = nil
         var tags: [String] = []
         var q: String? = nil
         var sortBy: String = "added_at"
@@ -138,6 +139,7 @@ actor APIClient {
             for status in statuses { out.append(.init(name: "status", value: status.rawValue)) }
             for status in excludedStatuses { out.append(.init(name: "exclude_status", value: status.rawValue)) }
             if let isFavorite { out.append(.init(name: "is_favorite", value: isFavorite ? "true" : "false")) }
+            if let seenInTheaters { out.append(.init(name: "seen_in_theaters", value: seenInTheaters ? "true" : "false")) }
             if let q, !q.isEmpty { out.append(.init(name: "q", value: q)) }
             for tag in tags { out.append(.init(name: "tags", value: tag)) }
             return out

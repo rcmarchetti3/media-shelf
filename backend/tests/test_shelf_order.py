@@ -66,3 +66,10 @@ def test_sort(sort_by, order, expected):
     db = CapturingDB()
     asyncio.run(get_items(db, uuid.uuid4(), sort_by=sort_by, sort_order=order))
     assert f"ORDER BY {expected}" in db.sql[0]
+
+
+def test_seen_in_theaters_narrows_the_page_and_the_count():
+    db = CapturingDB()
+    asyncio.run(get_items(db, uuid.uuid4(), seen_in_theaters=True))
+    assert len(db.sql) == 2
+    assert all("collection_items.seen_in_theaters =" in sql or "seen_in_theaters IS true" in sql for sql in db.sql)

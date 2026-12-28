@@ -85,6 +85,7 @@ async def get_items(
     status: list[str] | None = None,
     exclude_status: list[str] | None = None,
     is_favorite: bool | None = None,
+    seen_in_theaters: bool | None = None,
     tags: list[str] | None = None,
     q: str | None = None,
     sort_by: str = "added_at",
@@ -114,6 +115,10 @@ async def get_items(
     if is_favorite is not None:
         query = query.where(CollectionItem.is_favorite == is_favorite)
         count_query = count_query.where(CollectionItem.is_favorite == is_favorite)
+
+    if seen_in_theaters is not None:
+        query = query.where(CollectionItem.seen_in_theaters == seen_in_theaters)
+        count_query = count_query.where(CollectionItem.seen_in_theaters == seen_in_theaters)
 
     if tags:
         query = query.where(CollectionItem.tags.overlap(tags))

@@ -72,6 +72,7 @@ struct ShelfView: View {
         }
         path.removeAll()
         model.favoritesOnly = false
+        model.theatersOnly = false
         model.searchText = ""
         // Each of these reloads when it changes. When neither does, reload by hand.
         let isSame = model.section == request.section && model.mediaType == request.mediaType
@@ -115,6 +116,7 @@ struct ShelfView: View {
         var line = "\(model.total) \(noun)"
         if let status = model.status { line += " · \(status.label)" }
         if model.favoritesOnly { line += " · Favorites" }
+        if model.theatersOnly { line += " · Saw in theaters" }
         return line
     }
 
@@ -164,6 +166,13 @@ struct ShelfView: View {
                 ComingSoonShelf(model: comingSoon,
                                 onAdded: { if model.section == .upNext { model.reload() } },
                                 onOpen: open)
+            }
+            if model.canFilterTheaters {
+                ToggleChip(label: "Saw in theaters", symbol: "ticket", isSelected: model.theatersOnly) {
+                    model.theatersOnly.toggle()
+                }
+                .accessibilityIdentifier("shelf.theaters")
+                .padding(.horizontal)
             }
             if let countLine {
                 Text(countLine)
