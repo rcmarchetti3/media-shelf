@@ -290,8 +290,8 @@ struct ShelfView: View {
         ToolbarItem(placement: .secondaryAction) {
             Menu("Sort", systemImage: "arrow.up.arrow.down") {
                 Picker("Sort by", selection: $model.sortField) {
-                    ForEach(ShelfModel.SortField.allCases) { field in
-                        Text(field.label).tag(field)
+                    ForEach(model.sortFields) { field in
+                        Text(field.label(for: model.mediaType)).tag(field)
                     }
                 }
                 Toggle("Descending", systemImage: "arrow.down", isOn: $model.sortDescending)

@@ -14,13 +14,15 @@ final class ShelfModel {
         // Only columns that exist on CollectionItem. The backend falls back
         // to added_at for anything else, so "year" (a metadata key) can't be
         // sorted server-side until the API supports it.
-        case addedAt = "added_at", title, rating
+        case addedAt = "added_at", title, rating, finishedAt = "finished_at"
         var id: String { rawValue }
-        var label: String {
+        /// What finishing is called depends on the type.
+        func label(for type: MediaType?) -> String {
             switch self {
             case .addedAt: "Date Added"
             case .title: "Title"
             case .rating: "Rating"
+            case .finishedAt: type.map { $0.playsInTheaters || $0 == .show } == true ? "Date Watched" : "Date Finished"
             }
         }
     }
@@ -57,10 +59,16 @@ final class ShelfModel {
     /// Only offered where it can match: movies and documentaries you have seen.
     var canFilterTheaters: Bool { section == .collection && mediaType?.playsInTheaters == true }
 
+    /// The day you saw or finished it only where things can be finished.
+    var sortFields: [SortField] {
+        SortField.allCases.filter { $0 != .finishedAt || (section == .collection && mediaType != .vinyl) }
+    }
+
     /// After a new section or type, drops the filters that don't carry over.
     private func dropStaleFilters() {
         status = nil
         if !canFilterTheaters { theatersOnly = false }
+        if !sortFields.contains(sortField) { sortField = .addedAt }
     }
 
     var availableStatuses: [ItemStatus] {

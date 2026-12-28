@@ -466,6 +466,26 @@ struct ShelfModelAgainstMock {
         #expect(!model.theatersOnly)
     }
 
+    @Test("Sorts by the day you saw it, undated last, and vinyl drops the sort")
+    func finishedSort() async throws {
+        let api = freshClient(items: [])
+        for (title, day) in [("Old", "2025-07-04"), ("Undated", nil), ("New", "2026-03-01")] as [(String, String?)] {
+            _ = try await api.addToCollection(CollectionItemCreate(
+                mediaType: .movie, externalId: title, title: title, imageUrl: nil, metadata: [:], status: "watched",
+                seenInTheaters: true, finishedAt: day.map { JSONValue.string("\($0)T16:00:00Z") } ?? JSONValue.null))
+        }
+        let model = ShelfModel(api: api)
+        model.mediaType = .movie
+        model.sortField = .finishedAt
+        #expect(model.sortField.label(for: model.mediaType) == "Date Watched")
+        #expect(await eventually { model.items.map(\.title) == ["New", "Old", "Undated"] })
+        model.sortDescending = false
+        #expect(await eventually { model.items.map(\.title) == ["Old", "New", "Undated"] })
+
+        model.mediaType = .vinyl
+        #expect(model.sortField == .addedAt)
+    }
+
     @Test("Collection leaves out what you only want; Up Next is only that")
     func sections() async {
         let model = ShelfModel(api: freshClient())
