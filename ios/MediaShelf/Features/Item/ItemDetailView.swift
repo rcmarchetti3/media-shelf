@@ -37,6 +37,7 @@ struct ItemDetailView: View {
     @State private var error: String?
     @State private var showEdit = false
     @State private var showArtwork = false
+    @State private var showTheater = false
     @State private var record = RecordModel()
     /// How many seasons TMDB says there are now. New ones air.
     @State private var liveSeasons: Int?
@@ -99,6 +100,11 @@ struct ItemDetailView: View {
                 EditItemSheet(item: item, statuses: statusChoices(for: item), liveSeasons: liveSeasons) { fields in
                     await save(fields)
                 }
+            }
+        }
+        .sheet(isPresented: $showTheater) {
+            if let item {
+                TheaterVisitSheet(item: item) { fields in await save(fields) }
             }
         }
         .sheet(isPresented: $showArtwork) {
@@ -338,18 +344,48 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Stars you tap and a status chip that opens a menu. Both PATCH right away.
+    /// Stars you tap, a status chip that opens a menu, and for movies whether
+    /// you saw it in theaters. All PATCH right away.
     private func quickControls(_ item: CollectionItem) -> some View {
-        // Side by side when there's room, stacked when the column is narrow.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 14) {
-                starRating(item)
-                Spacer(minLength: 0)
-                statusMenu(item)
+        VStack(alignment: .leading, spacing: 12) {
+            // Side by side when there's room, stacked when the column is narrow.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    starRating(item)
+                    Spacer(minLength: 0)
+                    statusMenu(item)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    starRating(item)
+                    statusMenu(item)
+                }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                starRating(item)
-                statusMenu(item)
+            if item.mediaType.playsInTheaters {
+                let seen = item.seenInTheaters ?? false
+                // The server also marks it watched if it was still on Up Next.
+                TheatersToggle(isOn: seen) {
+                    Task {
+                        // Marked already; the date and theater are there to fill in or skip.
+                        if await save(["seen_in_theaters": .bool(!seen)]), !seen { showTheater = true }
+                    }
+                }
+                .accessibilityIdentifier("detail.theaters")
+                if seen {
+                    Button { showTheater = true } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(TheaterVisit(item: item).text ?? "Add date and theater")
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "pencil").accessibilityHidden(true)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.foreground)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edits the date and theater")
+                    .accessibilityIdentifier("detail.theaterVisit")
+                }
             }
         }
         .shelfCard()

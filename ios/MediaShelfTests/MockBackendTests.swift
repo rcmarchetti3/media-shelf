@@ -195,6 +195,62 @@ struct APIClientAgainstMock {
         } catch {}
     }
 
+    @Test("Saw it in theaters moves a movie off Up Next, and other edits keep it")
+    func seenInTheaters() async throws {
+        let api = freshClient(items: [])
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m1", title: "Dune", imageUrl: nil, metadata: [:], status: "want_to_watch"))
+        #expect(created.seenInTheaters == false)
+
+        let seen = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(true)])
+        #expect(seen.seenInTheaters == true)
+        #expect(seen.itemStatus == .watched)
+
+        let rated = try await api.updateCollectionItem(created.id, fields: ["rating": .number(5)])
+        #expect(rated.seenInTheaters == true)
+
+        let undone = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(false)])
+        #expect(undone.seenInTheaters == false)
+        #expect(undone.itemStatus == .watched)
+    }
+
+    @Test("The date and theater save, change one at a time, and clear")
+    func theaterVisit() async throws {
+        let api = freshClient(items: [])
+        let day = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 7, day: 4, hour: 12)))
+        let visit = TheaterVisit(day: day, theater: " AMC Lincoln Square ")
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
+            seenInTheaters: true, theater: visit.trimmedTheater, finishedAt: visit.finishedAt.map(JSONValue.string)))
+        #expect(created.theater == "AMC Lincoln Square")
+        #expect(created.finishedAt == APIClient.parseDate("2025-07-04T16:00:00Z"))
+
+        var edited = TheaterVisit(item: created)
+        #expect(edited.patch(from: created).isEmpty, "Nothing changed, nothing sent")
+        edited.theater = "Alamo Drafthouse"
+        #expect(edited.patch(from: created) == ["theater": .string("Alamo Drafthouse")])
+
+        edited = TheaterVisit(day: nil, theater: " ")
+        #expect(edited.text == nil)
+        #expect(edited.patch(from: created) == ["theater": .null, "finished_at": .null])
+        let cleared = try await api.updateCollectionItem(created.id, fields: edited.patch(from: created))
+        #expect(cleared.theater == nil)
+        #expect(cleared.finishedAt == nil)
+        #expect(cleared.seenInTheaters == true)
+    }
+
+    @Test("A movie added without knowing the date stays undated")
+    func theaterVisitWithoutDate() async throws {
+        let api = freshClient(items: [])
+        func add(_ id: String, finishedAt: JSONValue?) async throws -> CollectionItem {
+            try await api.addToCollection(CollectionItemCreate(
+                mediaType: .movie, externalId: id, title: id, imageUrl: nil, metadata: [:], status: "watched",
+                seenInTheaters: true, finishedAt: finishedAt))
+        }
+        #expect(try await add("unknown", finishedAt: .null).finishedAt == nil)
+        #expect(try await add("left out", finishedAt: nil).finishedAt != nil)
+    }
+
     @Test("Adding the same external id twice is rejected")
     func duplicateAdd() async throws {
         let api = freshClient()

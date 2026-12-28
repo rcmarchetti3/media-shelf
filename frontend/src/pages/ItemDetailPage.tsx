@@ -26,7 +26,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import type { CollectionItem, SearchResult, SearchResponse } from "@/lib/types";
-import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
+import { canSeeInTheaters, getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import { useTuneshine } from "@/hooks/useTuneshine";
 import { RawgCredit } from "@/components/RawgCredit";
@@ -36,6 +36,8 @@ import { DIGITAL_COPY_KEYS } from "@/lib/digitalCopies";
 import { useDownloadStates } from "@/hooks/useDownloadStates";
 import { useAuth } from "@/lib/auth";
 import { NavIcon } from "@/components/NavIcon";
+import { TheaterFields } from "@/components/TheaterFields";
+import { finishedAtFor, theaterVisitText } from "@/lib/theaters";
 import { getStatusClass } from "@/components/ShelfItem";
 
 function getSearchEndpoint(mediaType: string): string {
@@ -196,6 +198,9 @@ export function ItemDetailPage() {
   const download = useDownloadStates(downloadItems, isAdmin);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMarkingTheaters, setIsMarkingTheaters] = useState(false);
+  // The date and theater being typed; null when that dialog is closed
+  const [theaterVisit, setTheaterVisit] = useState<{ day: string; theater: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showArtwork, setShowArtwork] = useState(false);
@@ -380,7 +385,7 @@ export function ItemDetailPage() {
           metadata: mergedMeta,
           // Only when edited: otherwise the server dates it from the status change
           ...(editFields.finished_on !== (item?.finished_at ? localDateOf(item.finished_at) : "")
-            ? { finished_at: editFields.finished_on ? `${editFields.finished_on}T16:00:00Z` : null }
+            ? { finished_at: finishedAtFor(editFields.finished_on) }
             : {}),
         }),
       });
@@ -393,6 +398,52 @@ export function ItemDetailPage() {
       toast.error("Failed to save changes");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const openTheaterVisit = (from: CollectionItem) =>
+    setTheaterVisit({
+      day: from.finished_at ? localDateOf(from.finished_at) : "",
+      theater: from.theater ?? "",
+    });
+
+  const saveTheaterVisit = async () => {
+    if (!item || !theaterVisit) return;
+    setIsMarkingTheaters(true);
+    try {
+      const savedDay = item.finished_at ? localDateOf(item.finished_at) : "";
+      const updated = await apiFetch<CollectionItem>(`/collection/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          theater: theaterVisit.theater,
+          ...(theaterVisit.day !== savedDay ? { finished_at: finishedAtFor(theaterVisit.day) } : {}),
+        }),
+      });
+      syncFromItem(updated);
+      setTheaterVisit(null);
+    } catch {
+      toast.error("Failed to save changes");
+    } finally {
+      setIsMarkingTheaters(false);
+    }
+  };
+
+  const toggleTheaters = async () => {
+    if (!item) return;
+    setIsMarkingTheaters(true);
+    try {
+      // The server also marks it watched if it was still on Up Next
+      const updated = await apiFetch<CollectionItem>(`/collection/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ seen_in_theaters: !item.seen_in_theaters }),
+      });
+      syncFromItem(updated);
+      // Marked already; the date and theater are there to fill in or skip
+      if (updated.seen_in_theaters) openTheaterVisit(updated);
+    } catch {
+      toast.error("Failed to save changes");
+    } finally {
+      setIsMarkingTheaters(false);
     }
   };
 
@@ -656,8 +707,35 @@ export function ItemDetailPage() {
               </div>
             )}
 
+            {!isEditing && item.seen_in_theaters && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+                {theaterVisitText(item) && (
+                  <span className="hero-meta min-w-0 break-words">{theaterVisitText(item)}</span>
+                )}
+                <button
+                  type="button"
+                  className="rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => openTheaterVisit(item)}
+                >
+                  {item.theater ? "Change" : item.finished_at ? "Add theater" : "Add date and theater"}
+                </button>
+              </div>
+            )}
+
             {!isEditing && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
+                {canSeeInTheaters(item.media_type) && (
+                  <button
+                    type="button"
+                    className="glass-pill glass-pill-action"
+                    aria-pressed={item.seen_in_theaters}
+                    disabled={isMarkingTheaters}
+                    onClick={toggleTheaters}
+                  >
+                    <NavIcon name="Ticket" className="h-4 w-4" />
+                    Saw it in theaters
+                  </button>
+                )}
                 <button type="button" className="glass-pill glass-pill-action" onClick={enterEditMode}>
                   <svg
                     className="h-3.5 w-3.5"
@@ -1032,6 +1110,34 @@ export function ItemDetailPage() {
               Remove
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* When and where it was seen in theaters */}
+      <Dialog open={!!theaterVisit} onOpenChange={(open) => !open && setTheaterVisit(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Saw it in theaters</DialogTitle>
+          </DialogHeader>
+          {theaterVisit && (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveTheaterVisit();
+              }}
+            >
+              <TheaterFields {...theaterVisit} onChange={setTheaterVisit} />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setTheaterVisit(null)}>
+                  Close
+                </Button>
+                <Button type="submit" disabled={isMarkingTheaters}>
+                  Save
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 

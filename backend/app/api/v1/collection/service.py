@@ -6,10 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
-from app.services.plays import apply_shelved_transition, owned_clause
+from app.services.plays import WANT_STATUSES, apply_shelved_transition, owned_clause
 from app.services.tmdb_genres import fetch_genres, needs_genres
 from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
+
+
+def mark_watched(item: CollectionItem) -> None:
+    """Seeing it in theaters is watching it, so it leaves Up Next. A status past that stays."""
+    if item.status is None or item.status in WANT_STATUSES:
+        item.status = "watched"
 
 
 async def find_duplicate(
@@ -57,10 +63,14 @@ async def create_item(
         notes=data.notes,
         tags=data.tags,
         is_favorite=data.is_favorite,
+        seen_in_theaters=data.seen_in_theaters,
+        theater=data.theater,
         finished_at=data.finished_at,
     )
+    if data.seen_in_theaters and data.status is None:
+        mark_watched(item)
     apply_finish_transition(
-        item, None, explicit=data.finished_at is not None, now=datetime.now(UTC)
+        item, None, explicit="finished_at" in data.model_fields_set, now=datetime.now(UTC)
     )
     db.add(item)
     await db.commit()
@@ -163,6 +173,8 @@ async def update_item(
     for key, value in update_data.items():
         attr = "metadata_" if key == "metadata" else key
         setattr(item, attr, value)
+    if update_data.get("seen_in_theaters") and "status" not in update_data:
+        mark_watched(item)
     apply_finish_transition(
         item, old_status, explicit="finished_at" in update_data, now=datetime.now(UTC)
     )

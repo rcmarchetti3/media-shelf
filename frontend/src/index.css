@@ -850,6 +850,13 @@
   background: color-mix(in oklch, var(--muted) 80%, transparent);
 }
 
+/* A pill that's switched on, like Saw it in theaters */
+.glass-pill-action[aria-pressed="true"],
+.glass-pill-action[aria-pressed="true"]:hover {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
 .glass-pill-action:focus-visible {
   outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent);
   outline-offset: 1px;

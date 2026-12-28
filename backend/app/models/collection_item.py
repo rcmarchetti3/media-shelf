@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -38,6 +39,12 @@ class CollectionItem(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Movies and documentaries: seen at the cinema, not just at home
+    seen_in_theaters: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
+    # Which theater; the day is finished_at
+    theater: Mapped[str | None] = mapped_column(String(200), nullable=True)
     added_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
