@@ -47,6 +47,8 @@ export interface CollectionItem {
   is_favorite: boolean;
   /** Movies and documentaries only */
   seen_in_theaters: boolean;
+  /** Which theater; the date seen is finished_at */
+  theater?: string | null;
   added_at: string;
   updated_at: string;
   finished_at?: string | null;

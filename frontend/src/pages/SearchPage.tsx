@@ -28,6 +28,9 @@ import { useKidsShelf } from "@/hooks/useKidsShelf";
 import { addForKids, describeAdded, KIDS_TYPES, possessive } from "@/lib/kids";
 import { RawgCredit } from "@/components/RawgCredit";
 import { NavIcon } from "@/components/NavIcon";
+import { TheaterFields } from "@/components/TheaterFields";
+import { finishedAtFor } from "@/lib/theaters";
+import { localDateOf } from "@/lib/year";
 
 const MEDIA_TABS: { value: MediaType; label: string }[] = [
   { value: "vinyl", label: "Vinyl" },
@@ -38,7 +41,7 @@ const MEDIA_TABS: { value: MediaType; label: string }[] = [
 ];
 
 function emptyAddForm(mediaType: string) {
-  return { status: getDefaultStatusForType(mediaType), rating: "", seen_in_theaters: false };
+  return { status: getDefaultStatusForType(mediaType), rating: "", seen_in_theaters: false, day: localDateOf(new Date().toISOString()), theater: "" };
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -150,7 +153,9 @@ function Search({ kidsName }: { kidsName?: string }) {
           metadata,
           status: addForm.status,
           rating: addForm.rating ? parseInt(addForm.rating) : null,
-          seen_in_theaters: addForm.seen_in_theaters,
+          ...(addForm.seen_in_theaters
+            ? { seen_in_theaters: true, theater: addForm.theater, finished_at: finishedAtFor(addForm.day) }
+            : {}),
         }),
       });
       toast.success(`Added "${selected.title}" to your collection`);
@@ -396,6 +401,15 @@ function Search({ kidsName }: { kidsName?: string }) {
                     <NavIcon name="Ticket" className={addForm.seen_in_theaters ? "h-4 w-4 text-primary" : "h-4 w-4"} />
                     {addForm.seen_in_theaters && "✓ "}Saw it in theaters
                   </Button>
+                )}
+                {addForm.seen_in_theaters && (
+                  <div className="col-span-2">
+                    <TheaterFields
+                      day={addForm.day}
+                      theater={addForm.theater}
+                      onChange={(next) => setAddForm((prev) => ({ ...prev, ...next }))}
+                    />
+                  </div>
                 )}
               </div>}
               <Button

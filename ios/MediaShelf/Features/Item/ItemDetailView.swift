@@ -37,6 +37,7 @@ struct ItemDetailView: View {
     @State private var error: String?
     @State private var showEdit = false
     @State private var showArtwork = false
+    @State private var showTheater = false
     @State private var record = RecordModel()
     /// How many seasons TMDB says there are now. New ones air.
     @State private var liveSeasons: Int?
@@ -99,6 +100,11 @@ struct ItemDetailView: View {
                 EditItemSheet(item: item, statuses: statusChoices(for: item), liveSeasons: liveSeasons) { fields in
                     await save(fields)
                 }
+            }
+        }
+        .sheet(isPresented: $showTheater) {
+            if let item {
+                TheaterVisitSheet(item: item) { fields in await save(fields) }
             }
         }
         .sheet(isPresented: $showArtwork) {
@@ -357,8 +363,29 @@ struct ItemDetailView: View {
             if item.mediaType.playsInTheaters {
                 let seen = item.seenInTheaters ?? false
                 // The server also marks it watched if it was still on Up Next.
-                TheatersToggle(isOn: seen) { Task { await save(["seen_in_theaters": .bool(!seen)]) } }
-                    .accessibilityIdentifier("detail.theaters")
+                TheatersToggle(isOn: seen) {
+                    Task {
+                        // Marked already; the date and theater are there to fill in or skip.
+                        if await save(["seen_in_theaters": .bool(!seen)]), !seen { showTheater = true }
+                    }
+                }
+                .accessibilityIdentifier("detail.theaters")
+                if seen {
+                    Button { showTheater = true } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(TheaterVisit(item: item).text ?? "Add date and theater")
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "pencil").accessibilityHidden(true)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.foreground)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edits the date and theater")
+                    .accessibilityIdentifier("detail.theaterVisit")
+                }
             }
         }
         .shelfCard()
@@ -644,16 +671,6 @@ struct StarRating: View {
         .accessibilityLabel("Rating")
         .accessibilityValue(rating == 0 ? "Not rated" : "\(rating) of 5")
         .accessibilityIdentifier("detail.rating")
-    }
-}
-
-/// "Saw it in theaters": brass when it's on.
-struct TheatersToggle: View {
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        ToggleChip(label: "Saw it in theaters", symbol: "ticket", isSelected: isOn, action: action)
     }
 }
 

@@ -83,6 +83,8 @@ struct CollectionItem: Codable, Identifiable, Sendable, Hashable {
     var finishedAt: Date? = nil
     /// Movies and documentaries. Older servers leave it out.
     var seenInTheaters: Bool? = nil
+    /// Which theater. The date seen is `finishedAt`.
+    var theater: String? = nil
     /// Vinyl only, and only the detail route fills these in.
     var lastPlayedAt: Date? = nil
     var playCount: Int? = nil
@@ -114,6 +116,9 @@ struct CollectionItemCreate: Encodable, Sendable {
     var tags: [String] = []
     var isFavorite: Bool = false
     var seenInTheaters: Bool = false
+    var theater: String? = nil
+    /// Left out of the JSON when nil, so the server dates it itself.
+    var finishedAt: String? = nil
 }
 
 struct CollectionPage: Codable, Sendable {

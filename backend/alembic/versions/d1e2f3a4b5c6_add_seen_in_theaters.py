@@ -1,4 +1,4 @@
-"""add seen_in_theaters to collection_items
+"""add seen_in_theaters and theater to collection_items
 
 Revision ID: d1e2f3a4b5c6
 Revises: c0d1e2f3a4b5
@@ -19,7 +19,9 @@ def upgrade() -> None:
         "collection_items",
         sa.Column("seen_in_theaters", sa.Boolean(), server_default=sa.false(), nullable=False),
     )
+    op.add_column("collection_items", sa.Column("theater", sa.String(200), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("collection_items", "theater")
     op.drop_column("collection_items", "seen_in_theaters")

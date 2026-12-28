@@ -214,6 +214,31 @@ struct APIClientAgainstMock {
         #expect(undone.itemStatus == .watched)
     }
 
+    @Test("The date and theater save, change one at a time, and clear")
+    func theaterVisit() async throws {
+        let api = freshClient(items: [])
+        let day = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 7, day: 4, hour: 12)))
+        let visit = TheaterVisit(day: day, theater: " AMC Lincoln Square ")
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
+            seenInTheaters: true, theater: visit.trimmedTheater, finishedAt: visit.finishedAt))
+        #expect(created.theater == "AMC Lincoln Square")
+        #expect(created.finishedAt == APIClient.parseDate("2025-07-04T16:00:00Z"))
+
+        var edited = TheaterVisit(item: created)
+        #expect(edited.patch(from: created).isEmpty, "Nothing changed, nothing sent")
+        edited.theater = "Alamo Drafthouse"
+        #expect(edited.patch(from: created) == ["theater": .string("Alamo Drafthouse")])
+
+        edited = TheaterVisit(day: nil, theater: " ")
+        #expect(edited.text == nil)
+        #expect(edited.patch(from: created) == ["theater": .null, "finished_at": .null])
+        let cleared = try await api.updateCollectionItem(created.id, fields: edited.patch(from: created))
+        #expect(cleared.theater == nil)
+        #expect(cleared.finishedAt == nil)
+        #expect(cleared.seenInTheaters == true)
+    }
+
     @Test("Adding the same external id twice is rejected")
     func duplicateAdd() async throws {
         let api = freshClient()

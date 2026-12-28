@@ -317,7 +317,12 @@ enum MockRouter {
                 isFavorite: { if case .bool(let b)? = json["is_favorite"] { return b } else { return false } }(),
                 addedAt: .now, updatedAt: .now, addedByName: store.user.displayName)
             item.seenInTheaters = json["seen_in_theaters"] == .bool(true)
+            item.theater = json["theater"]?.displayString
             store.update { $0.insert(item, at: 0) }
+            if let finished = json["finished_at"]?.displayString.flatMap(APIClient.parseDate) {
+                store.discovery { $0.finished[item.id] = finished }
+                item.finishedAt = finished
+            }
             return ok(item, status: 201)
 
         default:
@@ -353,6 +358,7 @@ enum MockRouter {
                         addedAt: old.addedAt, updatedAt: .now, addedByName: old.addedByName)
                     new.seenInTheaters = old.seenInTheaters
                     if case .bool(let seen)? = json["seen_in_theaters"] { new.seenInTheaters = seen }
+                    new.theater = json.keys.contains("theater") ? json["theater"]?.displayString : old.theater
                     items[index] = new
                     updated = new
                 }

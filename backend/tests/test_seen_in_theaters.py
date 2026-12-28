@@ -80,3 +80,27 @@ def test_adding_one_seen_in_theaters(sent, expected):
     data = CollectionItemCreate(media_type="movie", title="Dune", status=sent, seen_in_theaters=True)
     item = asyncio.run(create_item(FakeDB(), USER, data))
     assert (item.seen_in_theaters, item.status) == (True, expected)
+
+
+def test_theater_and_date_are_kept_together():
+    item = patch(movie("want_to_watch"), seen_in_theaters=True, theater="  AMC Lincoln Square ", finished_at=WATCHED_ON)
+    assert (item.status, item.theater, item.finished_at) == ("watched", "AMC Lincoln Square", WATCHED_ON)
+
+
+def test_a_blank_theater_clears_it():
+    assert patch(movie("watched", theater="AMC"), theater="  ").theater is None
+
+
+@pytest.mark.parametrize("sent", [WATCHED_ON, None])
+def test_adding_one_uses_the_date_sent_even_when_unknown(sent):
+    data = CollectionItemCreate(
+        media_type="movie", title="Dune", status="watched", seen_in_theaters=True,
+        theater="AMC", finished_at=sent,
+    )
+    item = asyncio.run(create_item(FakeDB(), USER, data))
+    assert (item.theater, item.finished_at) == ("AMC", sent)
+
+
+def test_adding_without_a_date_still_stamps_today():
+    data = CollectionItemCreate(media_type="movie", title="Dune", status="watched")
+    assert asyncio.run(create_item(FakeDB(), USER, data)).finished_at is not None

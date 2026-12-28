@@ -64,12 +64,13 @@ async def create_item(
         tags=data.tags,
         is_favorite=data.is_favorite,
         seen_in_theaters=data.seen_in_theaters,
+        theater=data.theater,
         finished_at=data.finished_at,
     )
     if data.seen_in_theaters and data.status is None:
         mark_watched(item)
     apply_finish_transition(
-        item, None, explicit=data.finished_at is not None, now=datetime.now(UTC)
+        item, None, explicit="finished_at" in data.model_fields_set, now=datetime.now(UTC)
     )
     db.add(item)
     await db.commit()

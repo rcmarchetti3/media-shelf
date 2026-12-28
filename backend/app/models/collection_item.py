@@ -43,6 +43,8 @@ class CollectionItem(Base):
     seen_in_theaters: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
+    # Which theater; the day is finished_at
+    theater: Mapped[str | None] = mapped_column(String(200), nullable=True)
     added_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()

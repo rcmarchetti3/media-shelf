@@ -237,18 +237,19 @@ struct SearchWelcome: View {
 struct SearchResultPreview: View {
     let result: SearchResult
     let isAdded: Bool
-    var onAdd: @MainActor (ItemStatus, Int?, Bool) async -> Void
+    var onAdd: @MainActor (ItemStatus, Int?, TheaterVisit?) async -> Void
 
     private let statuses: [ItemStatus]
     private let playsInTheaters: Bool
     @State private var status: ItemStatus
     @State private var rating = 0
-    @State private var inTheaters = false
+    /// Set when it was seen in theaters.
+    @State private var visit: TheaterVisit?
     @State private var isAdding = false
 
     /// `mediaType` is what it's added as. A book result can be an audiobook.
     init(result: SearchResult, mediaType: MediaType, isAdded: Bool,
-         onAdd: @escaping @MainActor (ItemStatus, Int?, Bool) async -> Void) {
+         onAdd: @escaping @MainActor (ItemStatus, Int?, TheaterVisit?) async -> Void) {
         self.result = result
         self.isAdded = isAdded
         self.onAdd = onAdd
@@ -272,7 +273,7 @@ struct SearchResultPreview: View {
 
                 Button {
                     isAdding = true
-                    Task { await onAdd(status, rating == 0 ? nil : rating, inTheaters); isAdding = false }
+                    Task { await onAdd(status, rating == 0 ? nil : rating, visit); isAdding = false }
                 } label: {
                     Label(isAdded ? "On your shelf" : "Add to shelf",
                           systemImage: isAdded ? "checkmark" : "plus")
@@ -312,16 +313,27 @@ struct SearchResultPreview: View {
                 StarRating(rating: rating) { rating = $0 }
             }
             if playsInTheaters {
-                TheatersToggle(isOn: inTheaters) {
-                    inTheaters.toggle()
-                    if inTheaters { status = .watched }
+                TheatersToggle(isOn: visit != nil) {
+                    visit = visit == nil ? TheaterVisit() : nil
+                    if visit != nil { status = .watched }
                 }
                 .accessibilityIdentifier("preview.theaters")
+                if visit != nil {
+                    DatePicker("Date seen", selection: Binding(
+                        get: { visit?.day ?? .now },
+                        set: { visit?.day = $0 }), displayedComponents: .date)
+                        .foregroundStyle(Theme.mutedForeground)
+                    TextField("Theater, like AMC Lincoln Square", text: Binding(
+                        get: { visit?.theater ?? "" },
+                        set: { visit?.theater = $0 }))
+                        .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("preview.theater.name")
+                }
             }
         }
         .font(.subheadline)
         // Not watched yet means not seen in theaters either.
-        .onChange(of: status) { if ItemStatus.wants.contains(status) { inTheaters = false } }
+        .onChange(of: status) { if ItemStatus.wants.contains(status) { visit = nil } }
         .shelfCard()
         .frame(maxWidth: 420)
     }

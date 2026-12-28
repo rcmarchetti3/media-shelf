@@ -1,7 +1,13 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+# Trimmed, and blank means none
+TheaterName = Annotated[
+    str | None, Field(max_length=200), AfterValidator(lambda v: (v or "").strip() or None)
+]
 
 
 class CollectionItemCreate(BaseModel):
@@ -16,6 +22,7 @@ class CollectionItemCreate(BaseModel):
     tags: list[str] = Field(default_factory=list)
     is_favorite: bool = False
     seen_in_theaters: bool = False
+    theater: TheaterName = None
     finished_at: datetime | None = None
 
 
@@ -28,6 +35,7 @@ class CollectionItemUpdate(BaseModel):
     tags: list[str] | None = None
     is_favorite: bool | None = None
     seen_in_theaters: bool = False  # only applied when sent
+    theater: TheaterName = None
     finished_at: datetime | None = None
 
 
@@ -45,6 +53,7 @@ class CollectionItemResponse(BaseModel):
     tags: list[str]
     is_favorite: bool
     seen_in_theaters: bool
+    theater: str | None = None
     added_at: datetime
     updated_at: datetime
     finished_at: datetime | None = None

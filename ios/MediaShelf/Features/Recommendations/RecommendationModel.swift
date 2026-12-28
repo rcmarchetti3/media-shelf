@@ -75,7 +75,7 @@ final class RecommendationModel {
     /// Put a suggestion on the shelf, with the default status for its type
     /// unless another was picked.
     func add(_ suggestion: Suggestion, status: ItemStatus? = nil, rating: Int? = nil,
-             seenInTheaters: Bool = false) async {
+             seenInTheaters: TheaterVisit? = nil) async {
         do {
             _ = try await api.addToCollection(CollectionItemCreate(
                 mediaType: suggestion.mediaType,
@@ -85,7 +85,9 @@ final class RecommendationModel {
                 metadata: suggestion.result.metadata,
                 rating: rating,
                 status: (status ?? suggestion.mediaType.defaultStatus).rawValue,
-                seenInTheaters: seenInTheaters))
+                seenInTheaters: seenInTheaters != nil,
+                theater: seenInTheaters?.trimmedTheater,
+                finishedAt: seenInTheaters?.finishedAt))
             addedIDs.insert(suggestion.id)
         } catch {
             addError = error.localizedDescription
