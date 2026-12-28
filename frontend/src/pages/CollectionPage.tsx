@@ -30,7 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { CollectionItem, PaginatedResponse } from "@/lib/types";
-import { ALL_STATUSES as STATUS_LIST, WANT_STATUSES, getStatusLabel } from "@/lib/statuses";
+import { ALL_STATUSES as STATUS_LIST, WANT_STATUSES, canSeeInTheaters, getStatusLabel } from "@/lib/statuses";
 
 const MEDIA_TYPES: { value: string; label: string }[] = [
   { value: "all", label: "All Types" },
@@ -110,6 +110,9 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   const sortOrder = (searchParams.get("order") || "desc") as "asc" | "desc";
   const q = searchParams.get("q") || "";
   const isFav = searchParams.get("fav") === "true";
+  // Only offered where it can match: movies and documentaries you have seen
+  const canFilterTheaters = section === "collection" && canSeeInTheaters(mediaType);
+  const inTheaters = canFilterTheaters && searchParams.get("theaters") === "true";
   const viewMode = searchParams.get("view") || "grid";
 
   const [searchInput, setSearchInput] = useState(q);
@@ -153,6 +156,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
     applyStatusScope(params, section, statusFilter);
     if (q) params.set("q", q);
     if (isFav) params.set("is_favorite", "true");
+    if (inTheaters) params.set("seen_in_theaters", "true");
 
     try {
       const data = await apiFetch<PaginatedResponse<CollectionItem>>(
@@ -165,7 +169,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
     } finally {
       setIsLoading(false);
     }
-  }, [page, mediaType, statusFilter, sortBy, sortOrder, q, isFav, section]);
+  }, [page, mediaType, statusFilter, sortBy, sortOrder, q, isFav, inTheaters, section]);
 
   useEffect(() => {
     fetchItems();
@@ -226,11 +230,11 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
   const updateFilter = (key: string, value: string | boolean | null) => {
     sessionStorage.removeItem(scrollKey);
     const paramMap: Record<string, string> = {
-      media_type: "type",
       status: "status",
       sort_by: "sort",
       sort_order: "order",
       is_favorite: "fav",
+      seen_in_theaters: "theaters",
     };
     updateParams({ [paramMap[key] || key]: String(value ?? "") });
   };
@@ -278,7 +282,7 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
 
   // Only when browsing a section, not while searching or filtering it
   const showComingSoon =
-    hasUpcoming(mediaType) && page === 1 && !q && !isFav && statusFilter === "all";
+    hasUpcoming(mediaType) && page === 1 && !q && !isFav && !inTheaters && statusFilter === "all";
 
   return (
     <div className="space-y-6">
@@ -309,7 +313,10 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
         </form>
         <Select
           value={mediaType}
-          onValueChange={(v) => updateFilter("media_type", v)}
+          onValueChange={(v) => {
+            sessionStorage.removeItem(scrollKey);
+            updateParams({ type: v ?? "", ...(canSeeInTheaters(v ?? "") ? {} : { theaters: "" }) });
+          }}
         >
           <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-36">
             <SelectValue placeholder="All Types">{findLabel(MEDIA_TYPES, mediaType)}</SelectValue>
@@ -416,6 +423,16 @@ export function CollectionPage({ section = "collection" }: { section?: Collectio
             />
           </svg>
         </Button>
+        {canFilterTheaters && (
+          <Button
+            variant={inTheaters ? "secondary" : "outline"}
+            onClick={() => updateFilter("seen_in_theaters", !inTheaters)}
+            aria-pressed={inTheaters}
+          >
+            <NavIcon name="Ticket" className={inTheaters ? "h-4 w-4 text-primary" : "h-4 w-4"} />
+            {inTheaters && "✓ "}Saw in theaters
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
