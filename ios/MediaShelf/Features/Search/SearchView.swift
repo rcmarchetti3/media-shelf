@@ -247,13 +247,20 @@ struct SearchResultPreview: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in page(scroll: proxy) }
+            .shelfBackground()
+            .navigationTitle(result.title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func page(scroll: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(spacing: 20) {
                 PreviewHeader(mediaType: result.resolvedMediaType, imageURL: result.imageURL, title: result.title,
                               subtitle: result.subtitle == result.year ? nil : result.subtitle,
                               chips: [result.year].compactMap { $0 })
 
-                if !isAdded { choices.padding(.horizontal) }
+                if !isAdded { choices(scroll: scroll).padding(.horizontal) }
 
                 Button {
                     isAdding = true
@@ -276,13 +283,10 @@ struct SearchResultPreview: View {
             }
             .padding(.bottom, 24)
         }
-        .shelfBackground()
-        .navigationTitle(result.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The status and rating it goes on the shelf with.
-    private var choices: some View {
+    private func choices(scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Status").foregroundStyle(Theme.mutedForeground)
@@ -307,7 +311,9 @@ struct SearchResultPreview: View {
                     TheaterVisitFields(visit: Binding(
                         get: { visit ?? TheaterVisit() },
                         // A field closing after the toggle goes off mustn't turn it back on.
-                        set: { if visit != nil { visit = $0 } }))
+                        set: { if visit != nil { visit = $0 } }), onSuggest: {
+                            withAnimation { scroll.scrollTo(TheaterVisitFields.nameID, anchor: .top) }
+                        })
                         .foregroundStyle(Theme.foreground)
                 }
             }

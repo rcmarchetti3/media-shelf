@@ -57,7 +57,16 @@ struct TheatersToggle: View {
 
 /// The date, which can be left unknown, and the theater. Rows in a form or a card.
 struct TheaterVisitFields: View {
+    /// Where to scroll so the theater box and its suggestions clear the keyboard.
+    static let nameID = "theater.name"
+
     @Binding var visit: TheaterVisit
+    var api: APIClient = .shared
+    /// Runs when suggestions show or change.
+    var onSuggest: @MainActor () -> Void = {}
+
+    @FocusState private var isNaming: Bool
+    @State private var suggestions: [TheaterSuggestion] = []
 
     var body: some View {
         Toggle("I know the date", isOn: Binding(
@@ -71,7 +80,47 @@ struct TheaterVisitFields: View {
         }
         TextField("Theater, like AMC Lincoln Square", text: $visit.theater)
             .textInputAutocapitalization(.words)
+            // Its bubble covers the first suggestion, and theater names aren't dictionary words.
+            .autocorrectionDisabled()
+            .focused($isNaming)
+            .id(Self.nameID)
             .accessibilityIdentifier("theater.name")
+            .task(id: isNaming ? visit.theater : nil) { await suggest() }
+        if isNaming, !suggestions.isEmpty {
+            ForEach(suggestions) { theater in
+                Button {
+                    visit.theater = theater.value
+                    isNaming = false
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(theater.name).foregroundStyle(Theme.foreground)
+                        if let place = theater.place {
+                            Text(place).font(.caption).foregroundStyle(Theme.mutedForeground)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("theater.suggestion")
+            }
+            if suggestions.contains(where: { !$0.fromShelf }) { OpenStreetMapCredit() }
+        }
+    }
+
+    /// Theaters used before, then OpenStreetMap's. Any name can still be typed.
+    private func suggest() async {
+        guard isNaming else { suggestions = []; return }
+        let query = visit.theater.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+        guard !Task.isCancelled else { return }
+        let found = (try? await api.theaters(matching: query)) ?? []
+        guard !Task.isCancelled else { return }
+        suggestions = found
+        guard !found.isEmpty else { return }
+        // Once the rows and the keyboard are in place.
+        try? await Task.sleep(for: .milliseconds(300))
+        if !Task.isCancelled { onSuggest() }
     }
 }
 

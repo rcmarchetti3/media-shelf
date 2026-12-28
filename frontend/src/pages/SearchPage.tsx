@@ -28,6 +28,7 @@ import { useKidsShelf } from "@/hooks/useKidsShelf";
 import { addForKids, describeAdded, KIDS_TYPES, possessive } from "@/lib/kids";
 import { RawgCredit } from "@/components/RawgCredit";
 import { NavIcon } from "@/components/NavIcon";
+import { useDebounce } from "@/hooks/useDebounce";
 import { TheaterFields } from "@/components/TheaterFields";
 import { finishedAtFor } from "@/lib/theaters";
 import { localDateOf } from "@/lib/year";
@@ -42,15 +43,6 @@ const MEDIA_TABS: { value: MediaType; label: string }[] = [
 
 function emptyAddForm(mediaType: string) {
   return { status: getDefaultStatusForType(mediaType), rating: "", seen_in_theaters: false, day: localDateOf(new Date().toISOString()), theater: "" };
-}
-
-function useDebounce<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
 }
 
 // Map collection media types to the available search tabs
