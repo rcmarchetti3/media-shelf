@@ -48,12 +48,19 @@ def test_skips_nameless_and_foreign_places():
 
 def test_a_town_alone_is_searched_again_with_cinema():
     def handler(request):
-        hits = [RIVERVIEW] if request.url.params["q"].startswith("cinema ") else []
+        elsewhere = feature("Southbridge Crossing", city="Shakopee", state="Minnesota")
+        hits = [elsewhere, RIVERVIEW] if request.url.params["q"].startswith("cinema ") else [elsewhere]
         return httpx.Response(200, json={"features": hits})
 
     found, asked = search("Southbury", handler)
     assert asked == ["southbury", "cinema southbury"]
     assert found[0]["value"] == "Riverview Cinemas, Southbury CT"
+
+
+def test_a_misspelled_name_keeps_the_first_guesses():
+    found, asked = search("nitehwak", lambda r: httpx.Response(200, json={"features": [NITEHAWK]}))
+    assert asked == ["nitehwak", "cinema nitehwak", "theatre nitehwak"]
+    assert found[0]["value"] == "Nitehawk, Brooklyn NY"
 
 
 def test_answers_are_cached_but_failures_are_not():

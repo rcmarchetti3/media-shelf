@@ -9,6 +9,8 @@ import time
 
 import httpx
 
+from app.config import settings
+
 log = logging.getLogger(__name__)
 
 PHOTON_URL = "https://photon.komoot.io/api/"
@@ -60,10 +62,29 @@ def parse_photon(data: dict) -> list[dict]:
 
 
 async def _ask_photon(client: httpx.AsyncClient, q: str) -> list[dict]:
-    params = {"q": q, "osm_tag": "amenity:cinema", "countrycode": "US", "lang": "en", "limit": 10}
+    params = {
+        "q": q, "osm_tag": "amenity:cinema", "countrycode": "US", "lang": "en", "limit": 10,
+        "lat": settings.THEATERS_LAT, "lon": settings.THEATERS_LON,
+    }
     response = await client.get(PHOTON_URL, params=params)
     response.raise_for_status()
     return parse_photon(response.json())
+
+
+def _matches(q: str, suggestion: dict) -> bool:
+    return all(word in suggestion["value"].lower() for word in q.split())
+
+
+async def _find(client: httpx.AsyncClient, q: str) -> list[dict]:
+    """Photon guesses loosely, and a town alone finds little: "southbury" gives a theater in
+    Minnesota, "cinema southbury" the right one, and Bethesda's only comes up as "theatre"."""
+    guesses = []
+    for query in (q, f"cinema {q}", f"theatre {q}"):
+        found = await _ask_photon(client, query)
+        if any(_matches(q, s) for s in found):
+            return sorted(found, key=lambda s: not _matches(q, s))
+        guesses = guesses or found
+    return guesses  # a misspelled name, most likely
 
 
 async def search_photon(q: str, transport: httpx.AsyncBaseTransport | None = None) -> list[dict]:
@@ -79,8 +100,7 @@ async def search_photon(q: str, transport: httpx.AsyncBaseTransport | None = Non
             headers={"User-Agent": "MediaShelf/1.0 (self-hosted)"},
             transport=transport,
         ) as client:
-            # A town alone finds nothing, but "cinema southbury" does
-            found = await _ask_photon(client, key) or await _ask_photon(client, f"cinema {key}")
+            found = await _find(client, key)
     except (httpx.HTTPError, ValueError) as e:
         log.warning("Theater search failed: %s", type(e).__name__)
         return []

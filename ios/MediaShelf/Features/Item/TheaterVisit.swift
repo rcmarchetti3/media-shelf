@@ -57,8 +57,13 @@ struct TheatersToggle: View {
 
 /// The date, which can be left unknown, and the theater. Rows in a form or a card.
 struct TheaterVisitFields: View {
+    /// Where to scroll so the theater box and its suggestions clear the keyboard.
+    static let nameID = "theater.name"
+
     @Binding var visit: TheaterVisit
     var api: APIClient = .shared
+    /// Runs when suggestions show or change.
+    var onSuggest: @MainActor () -> Void = {}
 
     @FocusState private var isNaming: Bool
     @State private var suggestions: [TheaterSuggestion] = []
@@ -75,7 +80,10 @@ struct TheaterVisitFields: View {
         }
         TextField("Theater, like AMC Lincoln Square", text: $visit.theater)
             .textInputAutocapitalization(.words)
+            // Its bubble covers the first suggestion, and theater names aren't dictionary words.
+            .autocorrectionDisabled()
             .focused($isNaming)
+            .id(Self.nameID)
             .accessibilityIdentifier("theater.name")
             .task(id: isNaming ? visit.theater : nil) { await suggest() }
         if isNaming, !suggestions.isEmpty {
@@ -107,7 +115,12 @@ struct TheaterVisitFields: View {
         if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
         guard !Task.isCancelled else { return }
         let found = (try? await api.theaters(matching: query)) ?? []
-        if !Task.isCancelled { suggestions = found }
+        guard !Task.isCancelled else { return }
+        suggestions = found
+        guard !found.isEmpty else { return }
+        // Once the rows and the keyboard are in place.
+        try? await Task.sleep(for: .milliseconds(300))
+        if !Task.isCancelled { onSuggest() }
     }
 }
 
