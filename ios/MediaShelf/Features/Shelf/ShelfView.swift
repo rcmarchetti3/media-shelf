@@ -162,17 +162,18 @@ struct ShelfView: View {
     private var ownShelf: some View {
         VStack(alignment: .leading, spacing: 14) {
             typeChips
-            if model.upcomingType != nil {
-                ComingSoonShelf(model: comingSoon,
-                                onAdded: { if model.section == .upNext { model.reload() } },
-                                onOpen: open)
-            }
+            // Above Coming soon, which hides while this is on, so it stays put.
             if model.canFilterTheaters {
                 ToggleChip(label: "Saw in theaters", symbol: "ticket", isSelected: model.theatersOnly) {
                     model.theatersOnly.toggle()
                 }
                 .accessibilityIdentifier("shelf.theaters")
                 .padding(.horizontal)
+            }
+            if model.upcomingType != nil {
+                ComingSoonShelf(model: comingSoon,
+                                onAdded: { if model.section == .upNext { model.reload() } },
+                                onOpen: open)
             }
             if let countLine {
                 Text(countLine)
