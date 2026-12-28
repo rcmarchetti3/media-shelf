@@ -242,3 +242,11 @@ export interface SavedWatchPicks {
   fallback: boolean;
   message: string | null;
 }
+
+/** GET /search/theaters. `value` is what gets saved, like "IFC Center, New York NY". */
+export interface TheaterSuggestion {
+  value: string;
+  name: string;
+  place: string | null;
+  from_shelf: boolean;
+}

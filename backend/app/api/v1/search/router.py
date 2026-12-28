@@ -1,9 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from httpx import HTTPStatusError, RequestError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import get_db
 from app.dependencies import get_current_user
+from app.models.collection_item import CollectionItem
 from app.models.user import User
-from app.schemas.search import SearchResponse
+from app.schemas.search import SearchResponse, TheaterSearchResponse
+from app.services import theaters
 from app.services.external.discogs import discogs_client
 from app.services.external.googlebooks import googlebooks_client
 from app.services.external.igdb import igdb_client
@@ -109,6 +114,23 @@ async def search_games(
     if not igdb_client.is_configured and not rawg_client.is_configured:
         _api_not_configured("IGDB or RAWG")
     return await _search_games(q, page)
+
+
+@router.get("/theaters", response_model=TheaterSearchResponse)
+async def search_theaters(
+    q: str = Query("", max_length=200),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Movie theaters matching q. With no q, the ones used before, most used first."""
+    used = await db.execute(
+        select(CollectionItem.theater)
+        .where(CollectionItem.user_id == current_user.id, CollectionItem.theater.is_not(None))
+        .group_by(CollectionItem.theater)
+        .order_by(func.count().desc(), CollectionItem.theater)
+    )
+    names = list(used.scalars())
+    return {"results": theaters.merge(q, names, await theaters.search_photon(q))}
 
 
 @router.get("/{media_type}/{external_id}")

@@ -185,6 +185,13 @@ actor APIClient {
             query: [.init(name: "q", value: query), .init(name: "page", value: String(page))])
     }
 
+    /// GET /search/theaters. With no query, the theaters used before.
+    func theaters(matching query: String) async throws -> [TheaterSuggestion] {
+        let found: TheaterSuggestions = try await send(
+            .get, "/search/theaters", query: [.init(name: "q", value: query)])
+        return found.results
+    }
+
     /// GET /search/{type}/{external_id}. Full details for one catalog title.
     func catalogDetails(_ type: MediaType, externalID: String) async throws -> CatalogDetails {
         try await send(.get, "/search/\(type.detailsEndpoint)/\(externalID)")

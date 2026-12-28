@@ -239,6 +239,18 @@ struct APIClientAgainstMock {
         #expect(cleared.seenInTheaters == true)
     }
 
+    @Test("Theater suggestions put ones used before first")
+    func theaterSuggestions() async throws {
+        let api = freshClient(items: [])
+        _ = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
+            seenInTheaters: true, theater: "Nitehawk Williamsburg", finishedAt: nil))
+        #expect(try await api.theaters(matching: "").map(\.value) == ["Nitehawk Williamsburg"])
+        let found = try await api.theaters(matching: "nite")
+        #expect(found.map(\.value) == ["Nitehawk Williamsburg", "Nitehawk, Brooklyn NY"])
+        #expect(found.map(\.fromShelf) == [true, false])
+    }
+
     @Test("A movie added without knowing the date stays undated")
     func theaterVisitWithoutDate() async throws {
         let api = freshClient(items: [])

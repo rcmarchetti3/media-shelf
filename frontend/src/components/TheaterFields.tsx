@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { TheaterInput } from "@/components/TheaterInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -26,13 +27,7 @@ export function TheaterFields({
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-theater`}>Theater</Label>
-        <Input
-          id={`${id}-theater`}
-          placeholder="e.g. AMC Lincoln Square"
-          maxLength={200}
-          value={theater}
-          onChange={(e) => onChange({ day, theater: e.target.value })}
-        />
+        <TheaterInput id={`${id}-theater`} value={theater} onChange={(next) => onChange({ day, theater: next })} />
       </div>
     </div>
   );

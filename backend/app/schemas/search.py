@@ -16,3 +16,14 @@ class SearchResponse(BaseModel):
     total: int
     page: int
     total_pages: int
+
+
+class TheaterSuggestion(BaseModel):
+    value: str  # what to save, like "IFC Center, New York NY"
+    name: str
+    place: str | None = None
+    from_shelf: bool = False
+
+
+class TheaterSearchResponse(BaseModel):
+    results: list[TheaterSuggestion]

@@ -259,6 +259,20 @@ struct SearchPage: Codable, Sendable {
     let totalPages: Int
 }
 
+/// One of GET /search/theaters. `value` is what gets saved.
+struct TheaterSuggestion: Codable, Equatable, Identifiable, Sendable {
+    let value: String
+    let name: String
+    var place: String?
+    var fromShelf = false
+
+    var id: String { value }
+}
+
+struct TheaterSuggestions: Codable, Sendable {
+    let results: [TheaterSuggestion]
+}
+
 // MARK: - For You (recommendations/router.py, watch/router.py)
 
 /// When a title lands and where. Shared by Coming soon items and For You

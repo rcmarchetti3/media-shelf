@@ -375,6 +375,17 @@ enum MockRouter {
             }
         }
 
+        if method == "GET", path == "/search/theaters" {
+            let words = (query["q"] ?? "").lowercased().split(separator: " ")
+            let used = Set(store.items.compactMap(\.theater)).sorted()
+                .map { TheaterSuggestion(value: $0, name: $0, fromShelf: true) }
+            let map = words.isEmpty ? [] : [("Nitehawk", "Brooklyn NY"), ("IFC Center", "New York NY")]
+                .map { TheaterSuggestion(value: "\($0.0), \($0.1)", name: $0.0, place: $0.1) }
+            return ok(TheaterSuggestions(results: (used + map).filter { theater in
+                words.allSatisfy { theater.value.lowercased().contains($0) }
+            }))
+        }
+
         // /search/{endpoint}
         if method == "GET", path.hasPrefix("/search/") {
             let endpoint = String(path.dropFirst("/search/".count))
