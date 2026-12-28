@@ -303,7 +303,8 @@ final class MediaShelfUITests: XCTestCase {
         XCTAssertTrue(waitForLabel(add, "On your shelf"))
         XCTAssertFalse(add.isEnabled)
 
-        app.navigationBars.buttons.firstMatch.tap()
+        // On iPhone Duo it sits beside the screen, outside the navigation bar.
+        app.buttons["BackButton"].firstMatch.tap()
         assertExists(result, "Should be back on the results", in: app)
         XCTAssertTrue(waitForValue(result, "On your shelf"))
     }

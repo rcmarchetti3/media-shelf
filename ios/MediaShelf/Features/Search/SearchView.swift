@@ -25,11 +25,8 @@ struct SearchView: View {
         NavigationStack {
             resultsGrid
                 .navigationDestination(item: $selected) { result in
-                    SearchResultPreview(result: result, mediaType: model.mediaType,
-                                        isAdded: model.isOwned(result)) { status, rating in
-                        await model.add(result, status: status, rating: rating)
-                    }
-                    .navigationTransition(.zoom(sourceID: result.id, in: coverZoom))
+                    OpenedResult(result: result, model: model)
+                        .navigationTransition(.zoom(sourceID: result.id, in: coverZoom))
                 }
         }
         .alert("Couldn't add", isPresented: Binding(
@@ -131,6 +128,20 @@ struct SearchView: View {
 
     private var resultsLine: String {
         "\(model.total) \(model.mediaType.label.lowercased()) for “\(model.query.trimmingCharacters(in: .whitespaces))”"
+    }
+}
+
+/// Reads the model in its own body, so the screen updates once it's added.
+/// Read in the navigation destination itself, it didn't.
+private struct OpenedResult: View {
+    let result: SearchResult
+    let model: SearchModel
+
+    var body: some View {
+        SearchResultPreview(result: result, mediaType: model.mediaType,
+                            isAdded: model.isOwned(result)) { status, rating in
+            await model.add(result, status: status, rating: rating)
+        }
     }
 }
 
