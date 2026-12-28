@@ -319,10 +319,11 @@ enum MockRouter {
             item.seenInTheaters = json["seen_in_theaters"] == .bool(true)
             item.theater = json["theater"]?.displayString
             store.update { $0.insert(item, at: 0) }
-            if let finished = json["finished_at"]?.displayString.flatMap(APIClient.parseDate) {
-                store.discovery { $0.finished[item.id] = finished }
-                item.finishedAt = finished
-            }
+            // A finished item is dated today unless a date came along, even a null one.
+            let finished = json["finished_at"].map { $0.displayString.flatMap(APIClient.parseDate) }
+                ?? (item.itemStatus == .watched ? .now : nil)
+            store.discovery { $0.finished[item.id] = finished }
+            item.finishedAt = finished
             return ok(item, status: 201)
 
         default:

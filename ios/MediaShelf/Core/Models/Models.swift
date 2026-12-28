@@ -117,8 +117,9 @@ struct CollectionItemCreate: Encodable, Sendable {
     var isFavorite: Bool = false
     var seenInTheaters: Bool = false
     var theater: String? = nil
-    /// Left out of the JSON when nil, so the server dates it itself.
-    var finishedAt: String? = nil
+    /// Left out of the JSON when nil, so the server dates it itself. `.null`
+    /// says the date is unknown.
+    var finishedAt: JSONValue? = nil
 }
 
 struct CollectionPage: Codable, Sendable {

@@ -113,7 +113,7 @@ final class SearchModel {
                 status: (status ?? mediaType.defaultStatus).rawValue,
                 seenInTheaters: seenInTheaters != nil,
                 theater: seenInTheaters?.trimmedTheater,
-                finishedAt: seenInTheaters?.finishedAt))
+                finishedAt: seenInTheaters.map { $0.finishedAt.map(JSONValue.string) ?? .null }))
             addedIDs.insert(result.id)
             ownedKeys?.insert(Self.key(for: result))
         } catch {

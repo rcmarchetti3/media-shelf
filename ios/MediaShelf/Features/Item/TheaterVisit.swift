@@ -55,6 +55,26 @@ struct TheatersToggle: View {
     }
 }
 
+/// The date, which can be left unknown, and the theater. Rows in a form or a card.
+struct TheaterVisitFields: View {
+    @Binding var visit: TheaterVisit
+
+    var body: some View {
+        Toggle("I know the date", isOn: Binding(
+            get: { visit.day != nil },
+            set: { visit.day = $0 ? .now : nil }))
+            .accessibilityIdentifier("theater.knowsDate")
+        if visit.day != nil {
+            DatePicker("Date seen", selection: Binding(
+                get: { visit.day ?? .now },
+                set: { visit.day = $0 }), displayedComponents: .date)
+        }
+        TextField("Theater, like AMC Lincoln Square", text: $visit.theater)
+            .textInputAutocapitalization(.words)
+            .accessibilityIdentifier("theater.name")
+    }
+}
+
 /// Fills in the date and theater after a movie is marked.
 struct TheaterVisitSheet: View {
     let item: CollectionItem
@@ -79,18 +99,7 @@ struct TheaterVisitSheet: View {
                         .shelfRow()
                 }
                 Section {
-                    Toggle("I know the date", isOn: Binding(
-                        get: { visit.day != nil },
-                        set: { visit.day = $0 ? .now : nil }))
-                        .accessibilityIdentifier("theater.knowsDate")
-                    if visit.day != nil {
-                        DatePicker("Date seen", selection: Binding(
-                            get: { visit.day ?? .now },
-                            set: { visit.day = $0 }), displayedComponents: .date)
-                    }
-                    TextField("Theater, like AMC Lincoln Square", text: $visit.theater)
-                        .textInputAutocapitalization(.words)
-                        .accessibilityIdentifier("theater.name")
+                    TheaterVisitFields(visit: $visit)
                 }
                 .shelfRow()
             }

@@ -304,15 +304,10 @@ struct SearchResultPreview: View {
                 }
                 .accessibilityIdentifier("preview.theaters")
                 if visit != nil {
-                    DatePicker("Date seen", selection: Binding(
-                        get: { visit?.day ?? .now },
-                        set: { visit?.day = $0 }), displayedComponents: .date)
-                        .foregroundStyle(Theme.mutedForeground)
-                    TextField("Theater, like AMC Lincoln Square", text: Binding(
-                        get: { visit?.theater ?? "" },
-                        set: { visit?.theater = $0 }))
-                        .textInputAutocapitalization(.words)
-                        .accessibilityIdentifier("preview.theater.name")
+                    TheaterVisitFields(visit: Binding(
+                        get: { visit ?? TheaterVisit() },
+                        set: { visit = $0 }))
+                        .foregroundStyle(Theme.foreground)
                 }
             }
         }

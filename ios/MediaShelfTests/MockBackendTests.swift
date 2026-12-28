@@ -221,7 +221,7 @@ struct APIClientAgainstMock {
         let visit = TheaterVisit(day: day, theater: " AMC Lincoln Square ")
         let created = try await api.addToCollection(CollectionItemCreate(
             mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
-            seenInTheaters: true, theater: visit.trimmedTheater, finishedAt: visit.finishedAt))
+            seenInTheaters: true, theater: visit.trimmedTheater, finishedAt: visit.finishedAt.map(JSONValue.string)))
         #expect(created.theater == "AMC Lincoln Square")
         #expect(created.finishedAt == APIClient.parseDate("2025-07-04T16:00:00Z"))
 
@@ -237,6 +237,18 @@ struct APIClientAgainstMock {
         #expect(cleared.theater == nil)
         #expect(cleared.finishedAt == nil)
         #expect(cleared.seenInTheaters == true)
+    }
+
+    @Test("A movie added without knowing the date stays undated")
+    func theaterVisitWithoutDate() async throws {
+        let api = freshClient(items: [])
+        func add(_ id: String, finishedAt: JSONValue?) async throws -> CollectionItem {
+            try await api.addToCollection(CollectionItemCreate(
+                mediaType: .movie, externalId: id, title: id, imageUrl: nil, metadata: [:], status: "watched",
+                seenInTheaters: true, finishedAt: finishedAt))
+        }
+        #expect(try await add("unknown", finishedAt: .null).finishedAt == nil)
+        #expect(try await add("left out", finishedAt: nil).finishedAt != nil)
     }
 
     @Test("Adding the same external id twice is rejected")
