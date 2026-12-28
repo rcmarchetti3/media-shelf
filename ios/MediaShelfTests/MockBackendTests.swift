@@ -195,6 +195,25 @@ struct APIClientAgainstMock {
         } catch {}
     }
 
+    @Test("Saw it in theaters moves a movie off Up Next, and other edits keep it")
+    func seenInTheaters() async throws {
+        let api = freshClient(items: [])
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m1", title: "Dune", imageUrl: nil, metadata: [:], status: "want_to_watch"))
+        #expect(created.seenInTheaters == false)
+
+        let seen = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(true)])
+        #expect(seen.seenInTheaters == true)
+        #expect(seen.itemStatus == .watched)
+
+        let rated = try await api.updateCollectionItem(created.id, fields: ["rating": .number(5)])
+        #expect(rated.seenInTheaters == true)
+
+        let undone = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(false)])
+        #expect(undone.seenInTheaters == false)
+        #expect(undone.itemStatus == .watched)
+    }
+
     @Test("Adding the same external id twice is rejected")
     func duplicateAdd() async throws {
         let api = freshClient()

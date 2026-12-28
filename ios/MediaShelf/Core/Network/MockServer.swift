@@ -309,13 +309,14 @@ enum MockRouter {
             }
             var metadata: [String: JSONValue] = [:]
             if case .object(let o)? = json["metadata"] { metadata = o }
-            let item = CollectionItem(
+            var item = CollectionItem(
                 id: UUID(), userId: store.user.id, mediaType: type, externalId: externalID, title: title,
                 imageUrl: json["image_url"]?.displayString, metadata: metadata,
                 rating: json["rating"]?.intValue, status: json["status"]?.displayString,
                 notes: json["notes"]?.displayString, tags: stringArray(json["tags"]),
                 isFavorite: { if case .bool(let b)? = json["is_favorite"] { return b } else { return false } }(),
                 addedAt: .now, updatedAt: .now, addedByName: store.user.displayName)
+            item.seenInTheaters = json["seen_in_theaters"] == .bool(true)
             store.update { $0.insert(item, at: 0) }
             return ok(item, status: 201)
 
@@ -336,17 +337,22 @@ enum MockRouter {
                 var updated: CollectionItem?
                 store.update { items in
                     let old = items[index]
-                    let new = CollectionItem(
+                    // Seeing it in theaters is watching it, unless a status came along.
+                    let sawIt = json["seen_in_theaters"] == .bool(true) && !json.keys.contains("status")
+                        && (old.status == nil || isWanted(old))
+                    var new = CollectionItem(
                         id: old.id, userId: old.userId, mediaType: old.mediaType, externalId: old.externalId,
                         title: json["title"]?.displayString ?? old.title,
                         imageUrl: json.keys.contains("image_url") ? json["image_url"]?.displayString : old.imageUrl,
                         metadata: { if case .object(let o)? = json["metadata"] { return o } else { return old.metadata } }(),
                         rating: json.keys.contains("rating") ? json["rating"]?.intValue : old.rating,
-                        status: json.keys.contains("status") ? json["status"]?.displayString : old.status,
+                        status: json.keys.contains("status") ? json["status"]?.displayString : sawIt ? "watched" : old.status,
                         notes: json.keys.contains("notes") ? json["notes"]?.displayString : old.notes,
                         tags: json.keys.contains("tags") ? stringArray(json["tags"]) : old.tags,
                         isFavorite: { if case .bool(let b)? = json["is_favorite"] { return b } else { return old.isFavorite } }(),
                         addedAt: old.addedAt, updatedAt: .now, addedByName: old.addedByName)
+                    new.seenInTheaters = old.seenInTheaters
+                    if case .bool(let seen)? = json["seen_in_theaters"] { new.seenInTheaters = seen }
                     items[index] = new
                     updated = new
                 }

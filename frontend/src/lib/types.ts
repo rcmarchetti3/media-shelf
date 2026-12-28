@@ -45,6 +45,8 @@ export interface CollectionItem {
   notes: string | null;
   tags: string[];
   is_favorite: boolean;
+  /** Movies and documentaries only */
+  seen_in_theaters: boolean;
   added_at: string;
   updated_at: string;
   finished_at?: string | null;

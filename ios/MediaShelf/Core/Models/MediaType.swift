@@ -78,6 +78,10 @@ enum MediaType: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Plays in theaters, so it gets the "Saw it in theaters" mark. Same as
+    /// canSeeInTheaters in statuses.ts.
+    var playsInTheaters: Bool { self == .movie || self == .documentary }
+
     /// "Already …" for a suggestion you know.
     var alreadyKnownLabel: String {
         switch self {

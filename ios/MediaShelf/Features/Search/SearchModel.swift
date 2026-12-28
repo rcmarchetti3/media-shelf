@@ -95,7 +95,8 @@ final class SearchModel {
 
     /// POST the result to the collection, with the default status for its
     /// type unless another was picked.
-    func add(_ result: SearchResult, status: ItemStatus? = nil, rating: Int? = nil) async {
+    func add(_ result: SearchResult, status: ItemStatus? = nil, rating: Int? = nil,
+             seenInTheaters: Bool = false) async {
         // TMDB's count, saved where season tracking looks for it.
         var metadata = result.metadata
         if mediaType == .show, metadata["total_seasons"] == nil, let count = metadata["seasons_count"], count != .null {
@@ -109,7 +110,8 @@ final class SearchModel {
                 imageUrl: result.imageUrl,
                 metadata: metadata,
                 rating: rating,
-                status: (status ?? mediaType.defaultStatus).rawValue))
+                status: (status ?? mediaType.defaultStatus).rawValue,
+                seenInTheaters: seenInTheaters))
             addedIDs.insert(result.id)
             ownedKeys?.insert(Self.key(for: result))
         } catch {

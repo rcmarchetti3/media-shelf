@@ -26,7 +26,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import type { CollectionItem, SearchResult, SearchResponse } from "@/lib/types";
-import { getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
+import { canSeeInTheaters, getStatusesForType, getStatusIcon, getStatusLabel, SEASON_KEYS, WANT_STATUSES } from "@/lib/statuses";
 import { logPlay, playedAgo, undoablePlayToast } from "@/lib/plays";
 import { useTuneshine } from "@/hooks/useTuneshine";
 import { RawgCredit } from "@/components/RawgCredit";
@@ -196,6 +196,7 @@ export function ItemDetailPage() {
   const download = useDownloadStates(downloadItems, isAdmin);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isMarkingTheaters, setIsMarkingTheaters] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showArtwork, setShowArtwork] = useState(false);
@@ -393,6 +394,24 @@ export function ItemDetailPage() {
       toast.error("Failed to save changes");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const toggleTheaters = async () => {
+    if (!item) return;
+    setIsMarkingTheaters(true);
+    try {
+      // The server also marks it watched if it was still on Up Next
+      const updated = await apiFetch<CollectionItem>(`/collection/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ seen_in_theaters: !item.seen_in_theaters }),
+      });
+      syncFromItem(updated);
+      if (updated.status !== item.status) toast.success("Marked as watched in theaters");
+    } catch {
+      toast.error("Failed to save changes");
+    } finally {
+      setIsMarkingTheaters(false);
     }
   };
 
@@ -658,6 +677,18 @@ export function ItemDetailPage() {
 
             {!isEditing && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
+                {canSeeInTheaters(item.media_type) && (
+                  <button
+                    type="button"
+                    className="glass-pill glass-pill-action"
+                    aria-pressed={item.seen_in_theaters}
+                    disabled={isMarkingTheaters}
+                    onClick={toggleTheaters}
+                  >
+                    <NavIcon name="Ticket" className="h-4 w-4" />
+                    Saw it in theaters
+                  </button>
+                )}
                 <button type="button" className="glass-pill glass-pill-action" onClick={enterEditMode}>
                   <svg
                     className="h-3.5 w-3.5"

@@ -15,6 +15,7 @@ class CollectionItemCreate(BaseModel):
     notes: str | None = None
     tags: list[str] = Field(default_factory=list)
     is_favorite: bool = False
+    seen_in_theaters: bool = False
     finished_at: datetime | None = None
 
 
@@ -26,6 +27,7 @@ class CollectionItemUpdate(BaseModel):
     notes: str | None = None
     tags: list[str] | None = None
     is_favorite: bool | None = None
+    seen_in_theaters: bool = False  # only applied when sent
     finished_at: datetime | None = None
 
 
@@ -42,6 +44,7 @@ class CollectionItemResponse(BaseModel):
     notes: str | None
     tags: list[str]
     is_favorite: bool
+    seen_in_theaters: bool
     added_at: datetime
     updated_at: datetime
     finished_at: datetime | None = None

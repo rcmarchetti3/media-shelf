@@ -29,8 +29,8 @@ struct SearchView: View {
                 } detail: {
                     if let selected {
                         SearchResultPreview(result: selected, mediaType: model.mediaType,
-                                            isAdded: model.isOwned(selected)) { status, rating in
-                            await model.add(selected, status: status, rating: rating)
+                                            isAdded: model.isOwned(selected)) { status, rating, inTheaters in
+                            await model.add(selected, status: status, rating: rating, seenInTheaters: inTheaters)
                         }
                         .id(selected.id)
                     } else {
@@ -46,8 +46,8 @@ struct SearchView: View {
                 .sheet(item: $sheetResult) { result in
                     NavigationStack {
                         SearchResultPreview(result: result, mediaType: model.mediaType,
-                                            isAdded: model.isOwned(result)) { status, rating in
-                            await model.add(result, status: status, rating: rating)
+                                            isAdded: model.isOwned(result)) { status, rating, inTheaters in
+                            await model.add(result, status: status, rating: rating, seenInTheaters: inTheaters)
                         }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -237,20 +237,23 @@ struct SearchWelcome: View {
 struct SearchResultPreview: View {
     let result: SearchResult
     let isAdded: Bool
-    var onAdd: @MainActor (ItemStatus, Int?) async -> Void
+    var onAdd: @MainActor (ItemStatus, Int?, Bool) async -> Void
 
     private let statuses: [ItemStatus]
+    private let playsInTheaters: Bool
     @State private var status: ItemStatus
     @State private var rating = 0
+    @State private var inTheaters = false
     @State private var isAdding = false
 
     /// `mediaType` is what it's added as. A book result can be an audiobook.
     init(result: SearchResult, mediaType: MediaType, isAdded: Bool,
-         onAdd: @escaping @MainActor (ItemStatus, Int?) async -> Void) {
+         onAdd: @escaping @MainActor (ItemStatus, Int?, Bool) async -> Void) {
         self.result = result
         self.isAdded = isAdded
         self.onAdd = onAdd
         statuses = mediaType.statuses
+        playsInTheaters = mediaType.playsInTheaters
         _status = State(initialValue: mediaType.defaultStatus)
     }
 
@@ -269,7 +272,7 @@ struct SearchResultPreview: View {
 
                 Button {
                     isAdding = true
-                    Task { await onAdd(status, rating == 0 ? nil : rating); isAdding = false }
+                    Task { await onAdd(status, rating == 0 ? nil : rating, inTheaters); isAdding = false }
                 } label: {
                     Label(isAdded ? "On your shelf" : "Add to shelf",
                           systemImage: isAdded ? "checkmark" : "plus")
@@ -308,8 +311,17 @@ struct SearchResultPreview: View {
                 Spacer()
                 StarRating(rating: rating) { rating = $0 }
             }
+            if playsInTheaters {
+                TheatersToggle(isOn: inTheaters) {
+                    inTheaters.toggle()
+                    if inTheaters { status = .watched }
+                }
+                .accessibilityIdentifier("preview.theaters")
+            }
         }
         .font(.subheadline)
+        // Not watched yet means not seen in theaters either.
+        .onChange(of: status) { if ItemStatus.wants.contains(status) { inTheaters = false } }
         .shelfCard()
         .frame(maxWidth: 420)
     }

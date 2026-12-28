@@ -191,19 +191,23 @@ struct EditItemSheet: View {
 /// A small tag that's brass when it's on.
 struct ToggleChip: View {
     let label: String
+    var symbol: String? = nil
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(label)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isSelected ? Theme.onBrass : Theme.foreground)
-                .frame(minWidth: 32, minHeight: 24)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(isSelected ? Theme.brass : Theme.muted, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+                Text(label)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isSelected ? Theme.onBrass : Theme.foreground)
+            .frame(minWidth: 32, minHeight: 24)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isSelected ? Theme.brass : Theme.muted, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
         }
         .buttonStyle(PlaqueButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])

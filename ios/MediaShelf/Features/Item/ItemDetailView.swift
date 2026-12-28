@@ -338,18 +338,27 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Stars you tap and a status chip that opens a menu. Both PATCH right away.
+    /// Stars you tap, a status chip that opens a menu, and for movies whether
+    /// you saw it in theaters. All PATCH right away.
     private func quickControls(_ item: CollectionItem) -> some View {
-        // Side by side when there's room, stacked when the column is narrow.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 14) {
-                starRating(item)
-                Spacer(minLength: 0)
-                statusMenu(item)
+        VStack(alignment: .leading, spacing: 12) {
+            // Side by side when there's room, stacked when the column is narrow.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    starRating(item)
+                    Spacer(minLength: 0)
+                    statusMenu(item)
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    starRating(item)
+                    statusMenu(item)
+                }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                starRating(item)
-                statusMenu(item)
+            if item.mediaType.playsInTheaters {
+                let seen = item.seenInTheaters ?? false
+                // The server also marks it watched if it was still on Up Next.
+                TheatersToggle(isOn: seen) { Task { await save(["seen_in_theaters": .bool(!seen)]) } }
+                    .accessibilityIdentifier("detail.theaters")
             }
         }
         .shelfCard()
@@ -635,6 +644,16 @@ struct StarRating: View {
         .accessibilityLabel("Rating")
         .accessibilityValue(rating == 0 ? "Not rated" : "\(rating) of 5")
         .accessibilityIdentifier("detail.rating")
+    }
+}
+
+/// "Saw it in theaters": brass when it's on.
+struct TheatersToggle: View {
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        ToggleChip(label: "Saw it in theaters", symbol: "ticket", isSelected: isOn, action: action)
     }
 }
 

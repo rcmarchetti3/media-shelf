@@ -85,8 +85,9 @@ struct HomeView: View {
             .sheet(item: $suggestionSheet) { suggestion in
                 NavigationStack {
                     SearchResultPreview(result: suggestion.result, mediaType: suggestion.mediaType,
-                                        isAdded: recommendations.addedIDs.contains(suggestion.id)) { status, rating in
-                        await recommendations.add(suggestion, status: status, rating: rating)
+                                        isAdded: recommendations.addedIDs.contains(suggestion.id)) { status, rating, inTheaters in
+                        await recommendations.add(suggestion, status: status, rating: rating,
+                                                  seenInTheaters: inTheaters)
                     }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {

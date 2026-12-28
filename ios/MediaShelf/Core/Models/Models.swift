@@ -81,6 +81,8 @@ struct CollectionItem: Codable, Identifiable, Sendable, Hashable {
     let updatedAt: Date
     let addedByName: String?
     var finishedAt: Date? = nil
+    /// Movies and documentaries. Older servers leave it out.
+    var seenInTheaters: Bool? = nil
     /// Vinyl only, and only the detail route fills these in.
     var lastPlayedAt: Date? = nil
     var playCount: Int? = nil
@@ -111,6 +113,7 @@ struct CollectionItemCreate: Encodable, Sendable {
     var notes: String? = nil
     var tags: [String] = []
     var isFavorite: Bool = false
+    var seenInTheaters: Bool = false
 }
 
 struct CollectionPage: Codable, Sendable {
