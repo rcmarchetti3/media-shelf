@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
 from app.services.plays import WANT_STATUSES, apply_shelved_transition, owned_clause
+from app.services.title_match import matching_ids
 from app.services.tmdb_genres import fetch_genres, needs_genres
 from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
@@ -125,8 +126,11 @@ async def get_items(
         count_query = count_query.where(CollectionItem.tags.overlap(tags))
 
     if q:
-        query = query.where(CollectionItem.title.ilike(f"%{q}%"))
-        count_query = count_query.where(CollectionItem.title.ilike(f"%{q}%"))
+        # Matched here, not in SQL, so a slightly wrong title still finds its item
+        titles = await db.execute(query.with_only_columns(CollectionItem.id, CollectionItem.title))
+        matches = CollectionItem.id.in_(matching_ids(q, titles.tuples()))
+        query = query.where(matches)
+        count_query = count_query.where(matches)
 
     # Sorting
     if sort_by == "added_at":
