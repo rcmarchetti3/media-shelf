@@ -72,6 +72,7 @@ struct ShelfView: View {
         }
         path.removeAll()
         model.favoritesOnly = false
+        model.theatersOnly = false
         model.searchText = ""
         // Each of these reloads when it changes. When neither does, reload by hand.
         let isSame = model.section == request.section && model.mediaType == request.mediaType
@@ -115,6 +116,7 @@ struct ShelfView: View {
         var line = "\(model.total) \(noun)"
         if let status = model.status { line += " · \(status.label)" }
         if model.favoritesOnly { line += " · Favorites" }
+        if model.theatersOnly { line += " · Saw in theaters" }
         return line
     }
 
@@ -160,6 +162,14 @@ struct ShelfView: View {
     private var ownShelf: some View {
         VStack(alignment: .leading, spacing: 14) {
             typeChips
+            // Above Coming soon, which hides while this is on, so it stays put.
+            if model.canFilterTheaters {
+                ToggleChip(label: "Saw in theaters", symbol: "ticket", isSelected: model.theatersOnly) {
+                    model.theatersOnly.toggle()
+                }
+                .accessibilityIdentifier("shelf.theaters")
+                .padding(.horizontal)
+            }
             if model.upcomingType != nil {
                 ComingSoonShelf(model: comingSoon,
                                 onAdded: { if model.section == .upNext { model.reload() } },
@@ -280,8 +290,8 @@ struct ShelfView: View {
         ToolbarItem(placement: .secondaryAction) {
             Menu("Sort", systemImage: "arrow.up.arrow.down") {
                 Picker("Sort by", selection: $model.sortField) {
-                    ForEach(ShelfModel.SortField.allCases) { field in
-                        Text(field.label).tag(field)
+                    ForEach(model.sortFields) { field in
+                        Text(field.label(for: model.mediaType)).tag(field)
                     }
                 }
                 Toggle("Descending", systemImage: "arrow.down", isOn: $model.sortDescending)

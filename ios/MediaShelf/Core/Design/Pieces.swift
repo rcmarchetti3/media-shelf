@@ -176,6 +176,20 @@ struct TextCard: View {
     }
 }
 
+/// OpenStreetMap asks for this wherever its data shows.
+struct OpenStreetMapCredit: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Theaters ©")
+            if let url = URL(string: "https://www.openstreetmap.org/copyright") {
+                Link("OpenStreetMap", destination: url).foregroundStyle(Theme.brass)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.mutedForeground)
+    }
+}
+
 /// RAWG's free tier asks for a visible link wherever its data shows.
 struct RawgCredit: View {
     var body: some View {

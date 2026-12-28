@@ -195,6 +195,74 @@ struct APIClientAgainstMock {
         } catch {}
     }
 
+    @Test("Saw it in theaters moves a movie off Up Next, and other edits keep it")
+    func seenInTheaters() async throws {
+        let api = freshClient(items: [])
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m1", title: "Dune", imageUrl: nil, metadata: [:], status: "want_to_watch"))
+        #expect(created.seenInTheaters == false)
+
+        let seen = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(true)])
+        #expect(seen.seenInTheaters == true)
+        #expect(seen.itemStatus == .watched)
+
+        let rated = try await api.updateCollectionItem(created.id, fields: ["rating": .number(5)])
+        #expect(rated.seenInTheaters == true)
+
+        let undone = try await api.updateCollectionItem(created.id, fields: ["seen_in_theaters": .bool(false)])
+        #expect(undone.seenInTheaters == false)
+        #expect(undone.itemStatus == .watched)
+    }
+
+    @Test("The date and theater save, change one at a time, and clear")
+    func theaterVisit() async throws {
+        let api = freshClient(items: [])
+        let day = try #require(Calendar.current.date(from: DateComponents(year: 2025, month: 7, day: 4, hour: 12)))
+        let visit = TheaterVisit(day: day, theater: " AMC Lincoln Square ")
+        let created = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
+            seenInTheaters: true, theater: visit.trimmedTheater, finishedAt: visit.finishedAt.map(JSONValue.string)))
+        #expect(created.theater == "AMC Lincoln Square")
+        #expect(created.finishedAt == APIClient.parseDate("2025-07-04T16:00:00Z"))
+
+        var edited = TheaterVisit(item: created)
+        #expect(edited.patch(from: created).isEmpty, "Nothing changed, nothing sent")
+        edited.theater = "Alamo Drafthouse"
+        #expect(edited.patch(from: created) == ["theater": .string("Alamo Drafthouse")])
+
+        edited = TheaterVisit(day: nil, theater: " ")
+        #expect(edited.text == nil)
+        #expect(edited.patch(from: created) == ["theater": .null, "finished_at": .null])
+        let cleared = try await api.updateCollectionItem(created.id, fields: edited.patch(from: created))
+        #expect(cleared.theater == nil)
+        #expect(cleared.finishedAt == nil)
+        #expect(cleared.seenInTheaters == true)
+    }
+
+    @Test("Theater suggestions put ones used before first")
+    func theaterSuggestions() async throws {
+        let api = freshClient(items: [])
+        _ = try await api.addToCollection(CollectionItemCreate(
+            mediaType: .movie, externalId: "m2", title: "Dune", imageUrl: nil, metadata: [:], status: "watched",
+            seenInTheaters: true, theater: "Nitehawk Williamsburg", finishedAt: nil))
+        #expect(try await api.theaters(matching: "").map(\.value) == ["Nitehawk Williamsburg"])
+        let found = try await api.theaters(matching: "nite")
+        #expect(found.map(\.value) == ["Nitehawk Williamsburg", "Nitehawk, Brooklyn NY"])
+        #expect(found.map(\.fromShelf) == [true, false])
+    }
+
+    @Test("A movie added without knowing the date stays undated")
+    func theaterVisitWithoutDate() async throws {
+        let api = freshClient(items: [])
+        func add(_ id: String, finishedAt: JSONValue?) async throws -> CollectionItem {
+            try await api.addToCollection(CollectionItemCreate(
+                mediaType: .movie, externalId: id, title: id, imageUrl: nil, metadata: [:], status: "watched",
+                seenInTheaters: true, finishedAt: finishedAt))
+        }
+        #expect(try await add("unknown", finishedAt: .null).finishedAt == nil)
+        #expect(try await add("left out", finishedAt: nil).finishedAt != nil)
+    }
+
     @Test("Adding the same external id twice is rejected")
     func duplicateAdd() async throws {
         let api = freshClient()
@@ -372,6 +440,50 @@ struct ShelfModelAgainstMock {
         #expect(model.status == nil)
         #expect(await eventually { !model.items.isEmpty && model.items.allSatisfy { $0.mediaType == .vinyl } })
         #expect(model.availableStatuses == MediaType.vinyl.statuses)
+    }
+
+    @Test("Saw in theaters narrows movies, and other types drop it")
+    func theatersFilter() async throws {
+        let api = freshClient()
+        let movie = try #require(MockFixtures.items.first { $0.title == "Superbad" })
+        let model = ShelfModel(api: api)
+        #expect(!model.canFilterTheaters)
+        model.mediaType = .movie
+        #expect(model.canFilterTheaters)
+        #expect(await eventually { model.total == 1 })
+
+        model.theatersOnly = true
+        #expect(model.upcomingType == nil)
+        #expect(await eventually { model.total == 0 && !model.isLoading })
+
+        _ = try await api.updateCollectionItem(movie.id, fields: ["seen_in_theaters": .bool(true)])
+        await model.refresh()
+        #expect(model.items.map(\.title) == ["Superbad"])
+
+        model.mediaType = .documentary
+        #expect(model.theatersOnly)
+        model.mediaType = .show
+        #expect(!model.theatersOnly)
+    }
+
+    @Test("Sorts by the day you saw it, undated last, and vinyl drops the sort")
+    func finishedSort() async throws {
+        let api = freshClient(items: [])
+        for (title, day) in [("Old", "2025-07-04"), ("Undated", nil), ("New", "2026-03-01")] as [(String, String?)] {
+            _ = try await api.addToCollection(CollectionItemCreate(
+                mediaType: .movie, externalId: title, title: title, imageUrl: nil, metadata: [:], status: "watched",
+                seenInTheaters: true, finishedAt: day.map { JSONValue.string("\($0)T16:00:00Z") } ?? JSONValue.null))
+        }
+        let model = ShelfModel(api: api)
+        model.mediaType = .movie
+        model.sortField = .finishedAt
+        #expect(model.sortField.label(for: model.mediaType) == "Date Watched")
+        #expect(await eventually { model.items.map(\.title) == ["New", "Old", "Undated"] })
+        model.sortDescending = false
+        #expect(await eventually { model.items.map(\.title) == ["Old", "New", "Undated"] })
+
+        model.mediaType = .vinyl
+        #expect(model.sortField == .addedAt)
     }
 
     @Test("Collection leaves out what you only want; Up Next is only that")

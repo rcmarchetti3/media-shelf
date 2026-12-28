@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     CLAUDE_EFFORT: str = "medium"
     # Saved picks older than this are rebuilt by the hourly background check
     RECOMMENDATIONS_REFRESH_HOURS: int = 24
+    # Theater suggestions near here come first (default: New York City)
+    THEATERS_LAT: float = 40.7
+    THEATERS_LON: float = -74.0
     # Year in Review: zone for year/month boundaries; username whose year list is public ("" = off)
     YEAR_TZ: str = "America/New_York"
     PUBLIC_YEAR_USER: str = ""

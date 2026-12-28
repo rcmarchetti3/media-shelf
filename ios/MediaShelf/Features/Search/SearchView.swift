@@ -5,8 +5,8 @@
 // something feels like picking it off a store shelf and putting it on
 // yours. Already-owned results glow brass with a check.
 //
-// Compact: tap a cover for a preview sheet with the Add button.
-// Regular: results on the left, the selected one's preview on the right.
+// The results get the whole screen on both displays, like the Shelf tab, and
+// a tapped cover opens over them with the Add button.
 // The search field is pinned under the title so it is always visible, and
 // the media type chips sit under it, like the Shelf tab's. (A search scope
 // bar cut seven labels down to "TV S…" and hid when the field lost focus.)
@@ -19,60 +19,40 @@ struct SearchView: View {
     @State private var model = SearchModel()
     @State private var handledRequestID: UUID?
     @State private var selected: SearchResult?
-    @State private var sheetResult: SearchResult?
+    @Namespace private var coverZoom
 
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                NavigationSplitView {
-                    resultsGrid
-                } detail: {
-                    if let selected {
-                        SearchResultPreview(result: selected, mediaType: model.mediaType,
-                                            isAdded: model.isOwned(selected)) { status, rating in
-                            await model.add(selected, status: status, rating: rating)
-                        }
-                        .id(selected.id)
-                    } else {
-                        ContentUnavailableView("Find something to add", systemImage: "magnifyingglass")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .shelfBackground()
-                    }
+        NavigationStack {
+            resultsGrid
+                .navigationDestination(item: $selected) { result in
+                    OpenedResult(result: result, model: model)
+                        .navigationTransition(.zoom(sourceID: result.id, in: coverZoom))
                 }
-            } else {
-                NavigationStack {
-                    resultsGrid
-                }
-                .sheet(item: $sheetResult) { result in
-                    NavigationStack {
-                        SearchResultPreview(result: result, mediaType: model.mediaType,
-                                            isAdded: model.isOwned(result)) { status, rating in
-                            await model.add(result, status: status, rating: rating)
-                        }
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Done", systemImage: "xmark") { sheetResult = nil }
-                            }
-                        }
-                    }
-                    .presentationDetents([.large])
-                }
-            }
+        }
+        .alert("Couldn't add", isPresented: Binding(
+            get: { model.addError != nil },
+            set: { if !$0 { model.addError = nil } }
+        )) {
+            Button("OK") {}
+        } message: {
+            Text(model.addError ?? "")
         }
         .onAppear(perform: applyRequest)
         .onChange(of: router.searchRequest) { applyRequest() }
     }
 
-    /// Add on the Shelf tab asked for a media type. Apply it once.
+    /// Add on the Shelf tab asked for a media type. Apply it once, and come
+    /// back to the results if one was open.
     private func applyRequest() {
         guard let request = router.searchRequest, request.id != handledRequestID else { return }
         handledRequestID = request.id
+        selected = nil
         model.mediaType = request.mediaType
     }
 
     /// `.searchable` has to sit on content inside the navigation container,
     /// and the field is pinned (`.always`) so nobody has to hunt for it.
-    /// Both were found by the UI tests: on the outer Group, or left to the
+    /// Both were found by the UI tests: outside it, or left to the
     /// `.search` tab role, no field rendered on iPhone Duo.
     private var resultsGrid: some View {
         searchResultsContent
@@ -116,15 +96,14 @@ struct SearchView: View {
                     .padding(.horizontal)
                     .padding(.top, 8)
             }
-            // Always the narrow count: on the inner display this is a sidebar.
-            ShelvedGrid(items: model.results, columns: ShelfGrid.compactColumns) { result in
-                Button {
-                    if sizeClass == .regular { selected = result } else { sheetResult = result }
-                } label: {
+            ShelvedGrid(items: model.results,
+                        columns: sizeClass == .regular ? ShelfGrid.fullWidthColumns : ShelfGrid.compactColumns) { result in
+                Button { selected = result } label: {
                     SearchResultCover(result: result, isAdded: model.isOwned(result))
                 }
                 .buttonStyle(CoverButtonStyle())
                 .accessibilityIdentifier("search.result.\(result.title)")
+                .zoomSource(id: result.id, in: coverZoom)
                 .onAppear { Task { await model.loadMoreIfNeeded(current: result) } }
             }
             .padding(.top, 8)
@@ -134,14 +113,6 @@ struct SearchView: View {
         }
         .shelfBackground()
         .navigationTitle("Search")
-        .alert("Couldn't add", isPresented: Binding(
-            get: { model.addError != nil },
-            set: { if !$0 { model.addError = nil } }
-        )) {
-            Button("OK") {}
-        } message: {
-            Text(model.addError ?? "")
-        }
         .overlay {
             if model.isSearching, model.results.isEmpty {
                 ProgressView()
@@ -157,6 +128,20 @@ struct SearchView: View {
 
     private var resultsLine: String {
         "\(model.total) \(model.mediaType.label.lowercased()) for “\(model.query.trimmingCharacters(in: .whitespaces))”"
+    }
+}
+
+/// Reads the model in its own body, so the screen updates once it's added.
+/// Read in the navigation destination itself, it didn't.
+private struct OpenedResult: View {
+    let result: SearchResult
+    let model: SearchModel
+
+    var body: some View {
+        SearchResultPreview(result: result, mediaType: model.mediaType,
+                            isAdded: model.isOwned(result)) { status, rating, inTheaters in
+            await model.add(result, status: status, rating: rating, seenInTheaters: inTheaters)
+        }
     }
 }
 
@@ -232,25 +217,28 @@ struct SearchWelcome: View {
     }
 }
 
-/// Large cover on a plank, metadata, and the Add button. Used as the detail
-/// pane on the inner display and as a sheet on the outer one.
+/// Large cover on a plank, metadata, and the Add button.
 struct SearchResultPreview: View {
     let result: SearchResult
     let isAdded: Bool
-    var onAdd: @MainActor (ItemStatus, Int?) async -> Void
+    var onAdd: @MainActor (ItemStatus, Int?, TheaterVisit?) async -> Void
 
     private let statuses: [ItemStatus]
+    private let playsInTheaters: Bool
     @State private var status: ItemStatus
     @State private var rating = 0
+    /// Set when it was seen in theaters.
+    @State private var visit: TheaterVisit?
     @State private var isAdding = false
 
     /// `mediaType` is what it's added as. A book result can be an audiobook.
     init(result: SearchResult, mediaType: MediaType, isAdded: Bool,
-         onAdd: @escaping @MainActor (ItemStatus, Int?) async -> Void) {
+         onAdd: @escaping @MainActor (ItemStatus, Int?, TheaterVisit?) async -> Void) {
         self.result = result
         self.isAdded = isAdded
         self.onAdd = onAdd
         statuses = mediaType.statuses
+        playsInTheaters = mediaType.playsInTheaters
         _status = State(initialValue: mediaType.defaultStatus)
     }
 
@@ -259,17 +247,24 @@ struct SearchResultPreview: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in page(scroll: proxy) }
+            .shelfBackground()
+            .navigationTitle(result.title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func page(scroll: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(spacing: 20) {
                 PreviewHeader(mediaType: result.resolvedMediaType, imageURL: result.imageURL, title: result.title,
                               subtitle: result.subtitle == result.year ? nil : result.subtitle,
                               chips: [result.year].compactMap { $0 })
 
-                if !isAdded { choices.padding(.horizontal) }
+                if !isAdded { choices(scroll: scroll).padding(.horizontal) }
 
                 Button {
                     isAdding = true
-                    Task { await onAdd(status, rating == 0 ? nil : rating); isAdding = false }
+                    Task { await onAdd(status, rating == 0 ? nil : rating, visit); isAdding = false }
                 } label: {
                     Label(isAdded ? "On your shelf" : "Add to shelf",
                           systemImage: isAdded ? "checkmark" : "plus")
@@ -282,18 +277,16 @@ struct SearchResultPreview: View {
 
                 if let about, !about.isEmpty {
                     TextCard(title: "About", text: about)
+                        .frame(maxWidth: 640)
                         .padding(.horizontal)
                 }
             }
             .padding(.bottom, 24)
         }
-        .shelfBackground()
-        .navigationTitle(result.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The status and rating it goes on the shelf with.
-    private var choices: some View {
+    private func choices(scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Status").foregroundStyle(Theme.mutedForeground)
@@ -308,8 +301,26 @@ struct SearchResultPreview: View {
                 Spacer()
                 StarRating(rating: rating) { rating = $0 }
             }
+            if playsInTheaters {
+                TheatersToggle(isOn: visit != nil) {
+                    visit = visit == nil ? TheaterVisit() : nil
+                    if visit != nil { status = .watched }
+                }
+                .accessibilityIdentifier("preview.theaters")
+                if visit != nil {
+                    TheaterVisitFields(visit: Binding(
+                        get: { visit ?? TheaterVisit() },
+                        // A field closing after the toggle goes off mustn't turn it back on.
+                        set: { if visit != nil { visit = $0 } }), onSuggest: {
+                            withAnimation { scroll.scrollTo(TheaterVisitFields.nameID, anchor: .top) }
+                        })
+                        .foregroundStyle(Theme.foreground)
+                }
+            }
         }
         .font(.subheadline)
+        // Not watched yet means not seen in theaters either.
+        .onChange(of: status) { if ItemStatus.wants.contains(status) { visit = nil } }
         .shelfCard()
         .frame(maxWidth: 420)
     }

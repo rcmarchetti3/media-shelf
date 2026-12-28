@@ -81,6 +81,10 @@ struct CollectionItem: Codable, Identifiable, Sendable, Hashable {
     let updatedAt: Date
     let addedByName: String?
     var finishedAt: Date? = nil
+    /// Movies and documentaries. Older servers leave it out.
+    var seenInTheaters: Bool? = nil
+    /// Which theater. The date seen is `finishedAt`.
+    var theater: String? = nil
     /// Vinyl only, and only the detail route fills these in.
     var lastPlayedAt: Date? = nil
     var playCount: Int? = nil
@@ -111,6 +115,11 @@ struct CollectionItemCreate: Encodable, Sendable {
     var notes: String? = nil
     var tags: [String] = []
     var isFavorite: Bool = false
+    var seenInTheaters: Bool = false
+    var theater: String? = nil
+    /// Left out of the JSON when nil, so the server dates it itself. `.null`
+    /// says the date is unknown.
+    var finishedAt: JSONValue? = nil
 }
 
 struct CollectionPage: Codable, Sendable {
@@ -248,6 +257,20 @@ struct SearchPage: Codable, Sendable {
     let total: Int
     let page: Int
     let totalPages: Int
+}
+
+/// One of GET /search/theaters. `value` is what gets saved.
+struct TheaterSuggestion: Codable, Equatable, Identifiable, Sendable {
+    let value: String
+    let name: String
+    var place: String?
+    var fromShelf = false
+
+    var id: String { value }
+}
+
+struct TheaterSuggestions: Codable, Sendable {
+    let results: [TheaterSuggestion]
 }
 
 // MARK: - For You (recommendations/router.py, watch/router.py)

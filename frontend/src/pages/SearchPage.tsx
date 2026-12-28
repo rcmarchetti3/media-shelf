@@ -23,10 +23,15 @@ import {
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import type { SearchResult, SearchResponse, MediaType } from "@/lib/types";
-import { getStatusesForType, getDefaultStatusForType, WANT_STATUSES } from "@/lib/statuses";
+import { canSeeInTheaters, getStatusesForType, getDefaultStatusForType, WANT_STATUSES } from "@/lib/statuses";
 import { useKidsShelf } from "@/hooks/useKidsShelf";
 import { addForKids, describeAdded, KIDS_TYPES, possessive } from "@/lib/kids";
 import { RawgCredit } from "@/components/RawgCredit";
+import { NavIcon } from "@/components/NavIcon";
+import { useDebounce } from "@/hooks/useDebounce";
+import { TheaterFields } from "@/components/TheaterFields";
+import { finishedAtFor } from "@/lib/theaters";
+import { localDateOf } from "@/lib/year";
 
 const MEDIA_TABS: { value: MediaType; label: string }[] = [
   { value: "vinyl", label: "Vinyl" },
@@ -36,13 +41,8 @@ const MEDIA_TABS: { value: MediaType; label: string }[] = [
   { value: "game", label: "Games" },
 ];
 
-function useDebounce<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
+function emptyAddForm(mediaType: string) {
+  return { status: getDefaultStatusForType(mediaType), rating: "", seen_in_theaters: false, day: localDateOf(new Date().toISOString()), theater: "" };
 }
 
 // Map collection media types to the available search tabs
@@ -75,7 +75,7 @@ function Search({ kidsName }: { kidsName?: string }) {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [selected, setSelected] = useState<SearchResult | null>(null);
-  const [addForm, setAddForm] = useState({ status: getDefaultStatusForType(initialTab), rating: "" });
+  const [addForm, setAddForm] = useState(() => emptyAddForm(initialTab));
   const [isAdding, setIsAdding] = useState(false);
 
   const debouncedQuery = useDebounce(query, 300);
@@ -117,8 +117,13 @@ function Search({ kidsName }: { kidsName?: string }) {
   useEffect(() => {
     setPage(1);
     setResults([]);
-    setAddForm((prev) => ({ ...prev, status: getDefaultStatusForType(tab) }));
   }, [tab, debouncedQuery]);
+
+  // Each title starts fresh, so nothing picked for the last one carries over
+  const openResult = (result: SearchResult) => {
+    setAddForm(emptyAddForm(tab));
+    setSelected(result);
+  };
 
   const handleAdd = async () => {
     if (!selected) return;
@@ -140,11 +145,13 @@ function Search({ kidsName }: { kidsName?: string }) {
           metadata,
           status: addForm.status,
           rating: addForm.rating ? parseInt(addForm.rating) : null,
+          ...(addForm.seen_in_theaters
+            ? { seen_in_theaters: true, theater: addForm.theater, finished_at: finishedAtFor(addForm.day) }
+            : {}),
         }),
       });
       toast.success(`Added "${selected.title}" to your collection`);
       setSelected(null);
-      setAddForm({ status: "owned", rating: "" });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Want-list items live on Up Next and don't show on the Collection page
@@ -227,7 +234,7 @@ function Search({ kidsName }: { kidsName?: string }) {
                     <Card
                       key={result.external_id}
                       className="cursor-pointer overflow-hidden transition-colors hover:bg-accent"
-                      onClick={() => setSelected(result)}
+                      onClick={() => openResult(result)}
                     >
                       <div className="aspect-[3/4] bg-muted flex items-center justify-center">
                         {result.image_url ? (
@@ -321,7 +328,15 @@ function Search({ kidsName }: { kidsName?: string }) {
                   <Select
                     value={addForm.status}
                     onValueChange={(v) =>
-                      setAddForm((prev) => ({ ...prev, status: v ?? getDefaultStatusForType(tab) }))
+                      setAddForm((prev) => {
+                        const status = v ?? getDefaultStatusForType(tab);
+                        return {
+                          ...prev,
+                          status,
+                          // Not watched yet means not seen in theaters either
+                          seen_in_theaters: prev.seen_in_theaters && !WANT_STATUSES.includes(status),
+                        };
+                      })
                     }
                   >
                     <SelectTrigger>
@@ -361,6 +376,33 @@ function Search({ kidsName }: { kidsName?: string }) {
                     </SelectContent>
                   </Select>
                 </div>
+                {canSeeInTheaters(tab) && (
+                  <Button
+                    type="button"
+                    variant={addForm.seen_in_theaters ? "secondary" : "outline"}
+                    className="col-span-2"
+                    aria-pressed={addForm.seen_in_theaters}
+                    onClick={() =>
+                      setAddForm((prev) => ({
+                        ...prev,
+                        seen_in_theaters: !prev.seen_in_theaters,
+                        status: prev.seen_in_theaters ? prev.status : "watched",
+                      }))
+                    }
+                  >
+                    <NavIcon name="Ticket" className={addForm.seen_in_theaters ? "h-4 w-4 text-primary" : "h-4 w-4"} />
+                    {addForm.seen_in_theaters && "✓ "}Saw it in theaters
+                  </Button>
+                )}
+                {addForm.seen_in_theaters && (
+                  <div className="col-span-2">
+                    <TheaterFields
+                      day={addForm.day}
+                      theater={addForm.theater}
+                      onChange={(next) => setAddForm((prev) => ({ ...prev, ...next }))}
+                    />
+                  </div>
+                )}
               </div>}
               <Button
                 className="w-full"

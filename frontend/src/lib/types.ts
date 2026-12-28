@@ -45,6 +45,10 @@ export interface CollectionItem {
   notes: string | null;
   tags: string[];
   is_favorite: boolean;
+  /** Movies and documentaries only */
+  seen_in_theaters: boolean;
+  /** Which theater; the date seen is finished_at */
+  theater?: string | null;
   added_at: string;
   updated_at: string;
   finished_at?: string | null;
@@ -237,4 +241,12 @@ export interface SavedWatchPicks {
   picks: WatchPick[];
   fallback: boolean;
   message: string | null;
+}
+
+/** GET /search/theaters. `value` is what gets saved, like "IFC Center, New York NY". */
+export interface TheaterSuggestion {
+  value: string;
+  name: string;
+  place: string | null;
+  from_shelf: boolean;
 }

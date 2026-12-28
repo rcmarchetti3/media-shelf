@@ -289,7 +289,13 @@ enum MockRouter {
             return ok(store.user)
 
         case ("GET", "/collection"):
-            return ok(listCollection(components.queryItems ?? [], from: store.items))
+            let finished = store.discovery { $0.finished }
+            let items = store.items.map { item in
+                var item = item
+                item.finishedAt = finished[item.id]
+                return item
+            }
+            return ok(listCollection(components.queryItems ?? [], from: items))
 
         case ("GET", "/collection/stats"):
             // What's owned: want-list items are left out, like the server does.
@@ -309,14 +315,21 @@ enum MockRouter {
             }
             var metadata: [String: JSONValue] = [:]
             if case .object(let o)? = json["metadata"] { metadata = o }
-            let item = CollectionItem(
+            var item = CollectionItem(
                 id: UUID(), userId: store.user.id, mediaType: type, externalId: externalID, title: title,
                 imageUrl: json["image_url"]?.displayString, metadata: metadata,
                 rating: json["rating"]?.intValue, status: json["status"]?.displayString,
                 notes: json["notes"]?.displayString, tags: stringArray(json["tags"]),
                 isFavorite: { if case .bool(let b)? = json["is_favorite"] { return b } else { return false } }(),
                 addedAt: .now, updatedAt: .now, addedByName: store.user.displayName)
+            item.seenInTheaters = json["seen_in_theaters"] == .bool(true)
+            item.theater = json["theater"]?.displayString
             store.update { $0.insert(item, at: 0) }
+            // A finished item is dated today unless a date came along, even a null one.
+            let finished = json["finished_at"].map { $0.displayString.flatMap(APIClient.parseDate) }
+                ?? (item.itemStatus == .watched ? .now : nil)
+            store.discovery { $0.finished[item.id] = finished }
+            item.finishedAt = finished
             return ok(item, status: 201)
 
         default:
@@ -336,17 +349,23 @@ enum MockRouter {
                 var updated: CollectionItem?
                 store.update { items in
                     let old = items[index]
-                    let new = CollectionItem(
+                    // Seeing it in theaters is watching it, unless a status came along.
+                    let sawIt = json["seen_in_theaters"] == .bool(true) && !json.keys.contains("status")
+                        && (old.status == nil || isWanted(old))
+                    var new = CollectionItem(
                         id: old.id, userId: old.userId, mediaType: old.mediaType, externalId: old.externalId,
                         title: json["title"]?.displayString ?? old.title,
                         imageUrl: json.keys.contains("image_url") ? json["image_url"]?.displayString : old.imageUrl,
                         metadata: { if case .object(let o)? = json["metadata"] { return o } else { return old.metadata } }(),
                         rating: json.keys.contains("rating") ? json["rating"]?.intValue : old.rating,
-                        status: json.keys.contains("status") ? json["status"]?.displayString : old.status,
+                        status: json.keys.contains("status") ? json["status"]?.displayString : sawIt ? "watched" : old.status,
                         notes: json.keys.contains("notes") ? json["notes"]?.displayString : old.notes,
                         tags: json.keys.contains("tags") ? stringArray(json["tags"]) : old.tags,
                         isFavorite: { if case .bool(let b)? = json["is_favorite"] { return b } else { return old.isFavorite } }(),
                         addedAt: old.addedAt, updatedAt: .now, addedByName: old.addedByName)
+                    new.seenInTheaters = old.seenInTheaters
+                    if case .bool(let seen)? = json["seen_in_theaters"] { new.seenInTheaters = seen }
+                    new.theater = json.keys.contains("theater") ? json["theater"]?.displayString : old.theater
                     items[index] = new
                     updated = new
                 }
@@ -360,6 +379,18 @@ enum MockRouter {
             default:
                 return error(405, "Method not allowed")
             }
+        }
+
+        if method == "GET", path == "/search/theaters" {
+            let words = (query["q"] ?? "").lowercased().split(separator: " ")
+            let used = Set(store.items.compactMap(\.theater)).sorted()
+                .map { TheaterSuggestion(value: $0, name: $0, fromShelf: true) }
+            let map = words.isEmpty ? [] : [("Nitehawk", "Brooklyn NY"), ("IFC Center", "New York NY")]
+                .map { TheaterSuggestion(value: "\($0.0), \($0.1)", name: $0.0, place: $0.1) }
+                .filter { place in !used.contains { $0.value == place.value } }
+            return ok(TheaterSuggestions(results: (used + map).filter { theater in
+                words.allSatisfy { theater.value.lowercased().contains($0) }
+            }))
         }
 
         // /search/{endpoint}
@@ -476,6 +507,7 @@ enum MockRouter {
         if !only.isEmpty { items = items.filter { only.contains($0.status ?? "") } }
         items = items.filter { !except.contains($0.status ?? "") }
         if query["is_favorite"] == "true" { items = items.filter(\.isFavorite) }
+        if query["seen_in_theaters"] == "true" { items = items.filter { $0.seenInTheaters == true } }
         if let q = query["q"]?.lowercased(), !q.isEmpty { items = items.filter { $0.title.lowercased().contains(q) } }
 
         let descending = (query["sort_order"] ?? "desc") == "desc"
@@ -484,6 +516,13 @@ enum MockRouter {
             items.sort { descending ? $0.title > $1.title : $0.title < $1.title }
         case "rating":
             items.sort { descending ? ($0.rating ?? 0) > ($1.rating ?? 0) : ($0.rating ?? 0) < ($1.rating ?? 0) }
+        case "finished_at":
+            // Undated ones go last either way.
+            let missing: Date = descending ? .distantPast : .distantFuture
+            items.sort {
+                let (a, b) = ($0.finishedAt ?? missing, $1.finishedAt ?? missing)
+                return descending ? a > b : a < b
+            }
         default:
             items.sort { descending ? $0.addedAt > $1.addedAt : $0.addedAt < $1.addedAt }
         }

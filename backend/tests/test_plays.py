@@ -42,7 +42,7 @@ def test_item_response_adds_play_stats_for_vinyl():
     now = datetime(2026, 12, 11, tzinfo=UTC)
     item = CollectionItem(
         id=uuid.uuid4(), user_id=uuid.uuid4(), media_type="vinyl", title="Kind of Blue",
-        metadata_={}, tags=[], is_favorite=False, added_at=now, updated_at=now,
+        metadata_={}, tags=[], is_favorite=False, seen_in_theaters=False, added_at=now, updated_at=now,
     )
     response = asyncio.run(item_response(StubDB(), item))
     assert response.play_count == 3

@@ -6,11 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.collection_item import CollectionItem
 from app.schemas.collection import CollectionItemCreate, CollectionItemUpdate
-from app.services.plays import apply_shelved_transition, owned_clause
+from app.services.plays import WANT_STATUSES, apply_shelved_transition, owned_clause
 from app.services.title_match import matching_ids
 from app.services.tmdb_genres import fetch_genres, needs_genres
 from app.services.vinyl_year import apply_original_year, fetch_original_year, needs_original_year
 from app.services.year import apply_finish_transition
+
+
+def mark_watched(item: CollectionItem) -> None:
+    """Seeing it in theaters is watching it, so it leaves Up Next. A status past that stays."""
+    if item.status is None or item.status in WANT_STATUSES:
+        item.status = "watched"
 
 
 async def find_duplicate(
@@ -58,10 +64,14 @@ async def create_item(
         notes=data.notes,
         tags=data.tags,
         is_favorite=data.is_favorite,
+        seen_in_theaters=data.seen_in_theaters,
+        theater=data.theater,
         finished_at=data.finished_at,
     )
+    if data.seen_in_theaters and data.status is None:
+        mark_watched(item)
     apply_finish_transition(
-        item, None, explicit=data.finished_at is not None, now=datetime.now(UTC)
+        item, None, explicit="finished_at" in data.model_fields_set, now=datetime.now(UTC)
     )
     db.add(item)
     await db.commit()
@@ -76,6 +86,7 @@ async def get_items(
     status: list[str] | None = None,
     exclude_status: list[str] | None = None,
     is_favorite: bool | None = None,
+    seen_in_theaters: bool | None = None,
     tags: list[str] | None = None,
     q: str | None = None,
     sort_by: str = "added_at",
@@ -106,6 +117,10 @@ async def get_items(
         query = query.where(CollectionItem.is_favorite == is_favorite)
         count_query = count_query.where(CollectionItem.is_favorite == is_favorite)
 
+    if seen_in_theaters is not None:
+        query = query.where(CollectionItem.seen_in_theaters == seen_in_theaters)
+        count_query = count_query.where(CollectionItem.seen_in_theaters == seen_in_theaters)
+
     if tags:
         query = query.where(CollectionItem.tags.overlap(tags))
         count_query = count_query.where(CollectionItem.tags.overlap(tags))
@@ -123,10 +138,10 @@ async def get_items(
         sort_column = func.coalesce(CollectionItem.shelved_at, CollectionItem.added_at)
     else:
         sort_column = getattr(CollectionItem, sort_by, CollectionItem.added_at)
-    if sort_order == "asc":
-        query = query.order_by(sort_column.asc())
-    else:
-        query = query.order_by(sort_column.desc())
+    direction = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    # Unrated and undated ones go last either way. The id keeps ties, like two
+    # movies seen the same day, from repeating or going missing between pages.
+    query = query.order_by(direction.nulls_last(), CollectionItem.id)
 
     # Pagination
     offset = (page - 1) * page_size
@@ -167,6 +182,8 @@ async def update_item(
     for key, value in update_data.items():
         attr = "metadata_" if key == "metadata" else key
         setattr(item, attr, value)
+    if update_data.get("seen_in_theaters") and "status" not in update_data:
+        mark_watched(item)
     apply_finish_transition(
         item, old_status, explicit="finished_at" in update_data, now=datetime.now(UTC)
     )

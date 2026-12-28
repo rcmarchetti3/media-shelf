@@ -14,13 +14,15 @@ final class ShelfModel {
         // Only columns that exist on CollectionItem. The backend falls back
         // to added_at for anything else, so "year" (a metadata key) can't be
         // sorted server-side until the API supports it.
-        case addedAt = "added_at", title, rating
+        case addedAt = "added_at", title, rating, finishedAt = "finished_at"
         var id: String { rawValue }
-        var label: String {
+        /// What finishing is called depends on the type.
+        func label(for type: MediaType?) -> String {
             switch self {
             case .addedAt: "Date Added"
             case .title: "Title"
             case .rating: "Rating"
+            case .finishedAt: type.map { $0.playsInTheaters || $0 == .show } == true ? "Date Watched" : "Date Finished"
             }
         }
     }
@@ -33,10 +35,11 @@ final class ShelfModel {
     }
 
     // Filters. Setting any of these reloads from page 1.
-    var section: Section = .collection { didSet { if section != oldValue { status = nil; reload() } } }
-    var mediaType: MediaType? { didSet { if mediaType != oldValue { status = nil; reload() } } }
+    var section: Section = .collection { didSet { if section != oldValue { dropStaleFilters(); reload() } } }
+    var mediaType: MediaType? { didSet { if mediaType != oldValue { dropStaleFilters(); reload() } } }
     var status: ItemStatus? { didSet { if status != oldValue { reload() } } }
     var favoritesOnly = false { didSet { if favoritesOnly != oldValue { reload() } } }
+    var theatersOnly = false { didSet { if theatersOnly != oldValue { reload() } } }
     var sortField: SortField = .addedAt { didSet { if sortField != oldValue { reload() } } }
     var sortDescending = true { didSet { if sortDescending != oldValue { reload() } } }
     var searchText = "" { didSet { if searchText != oldValue { debouncedReload() } } }
@@ -53,6 +56,21 @@ final class ShelfModel {
 
     init(api: APIClient = .shared) { self.api = api }
 
+    /// Only offered where it can match: movies and documentaries you have seen.
+    var canFilterTheaters: Bool { section == .collection && mediaType?.playsInTheaters == true }
+
+    /// The day you saw or finished it only where things can be finished.
+    var sortFields: [SortField] {
+        SortField.allCases.filter { $0 != .finishedAt || (section == .collection && mediaType != .vinyl) }
+    }
+
+    /// After a new section or type, drops the filters that don't carry over.
+    private func dropStaleFilters() {
+        status = nil
+        if !canFilterTheaters { theatersOnly = false }
+        if !sortFields.contains(sortField) { sortField = .addedAt }
+    }
+
     var availableStatuses: [ItemStatus] {
         let all = mediaType?.statuses ?? [.owned, .wishlist, .reading, .inProgress, .completed, .dropped, .watched,
                                           .wantToWatch, .watching, .playing, .wantToPlay, .beat, .lettingGo]
@@ -62,7 +80,8 @@ final class ShelfModel {
     /// Movies, shows, and documentaries get a Coming soon shelf, but only
     /// while browsing a section, not while searching or filtering it.
     var upcomingType: MediaType? {
-        guard let mediaType, mediaType.hasUpcoming, status == nil, !favoritesOnly, searchText.isEmpty else { return nil }
+        guard let mediaType, mediaType.hasUpcoming, status == nil, !favoritesOnly, !theatersOnly,
+              searchText.isEmpty else { return nil }
         return mediaType
     }
 
@@ -127,6 +146,7 @@ final class ShelfModel {
                 statuses: scope.only,
                 excludedStatuses: scope.except,
                 isFavorite: favoritesOnly ? true : nil,
+                seenInTheaters: theatersOnly ? true : nil,
                 q: searchText.isEmpty ? nil : searchText,
                 sortBy: sortField.rawValue,
                 sortOrder: sortDescending ? "desc" : "asc",

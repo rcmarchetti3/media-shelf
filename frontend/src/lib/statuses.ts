@@ -121,6 +121,11 @@ export function getStatusLabel(status: string): string {
   return ALL_STATUSES.find((s) => s.value === status)?.label ?? status;
 }
 
+/** Types that play in theaters, so they get the "Saw it in theaters" mark */
+export function canSeeInTheaters(mediaType: string): boolean {
+  return mediaType === "movie" || mediaType === "documentary";
+}
+
 /** Status icon symbol for shelf display */
 export function getStatusIcon(status: string | null): string | null {
   switch (status) {

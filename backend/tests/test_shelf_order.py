@@ -61,8 +61,17 @@ class CapturingDB:
     ("added_at", "desc", "coalesce(collection_items.shelved_at, collection_items.added_at) DESC"),
     ("added_at", "asc", "coalesce(collection_items.shelved_at, collection_items.added_at) ASC"),
     ("title", "asc", "collection_items.title ASC"),
+    ("finished_at", "desc", "collection_items.finished_at DESC"),
+    ("finished_at", "asc", "collection_items.finished_at ASC"),
 ])
 def test_sort(sort_by, order, expected):
     db = CapturingDB()
     asyncio.run(get_items(db, uuid.uuid4(), sort_by=sort_by, sort_order=order))
-    assert f"ORDER BY {expected}" in db.sql[0]
+    assert f"ORDER BY {expected} NULLS LAST, collection_items.id" in db.sql[0]
+
+
+def test_seen_in_theaters_narrows_the_page_and_the_count():
+    db = CapturingDB()
+    asyncio.run(get_items(db, uuid.uuid4(), seen_in_theaters=True))
+    assert len(db.sql) == 2
+    assert all("collection_items.seen_in_theaters =" in sql or "seen_in_theaters IS true" in sql for sql in db.sql)
