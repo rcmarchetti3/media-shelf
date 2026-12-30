@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Link, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
@@ -8,6 +8,7 @@ import type { AskJob, SavedPicks, TurntablePick, TurntableRecord } from "@/lib/t
 import { ShelfGrid } from "@/components/ShelfGrid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RecordRack } from "@/components/RecordRack";
 import { RecordSearch } from "@/components/RecordSearch";
 import { useTurntable } from "@/hooks/useTurntable";
 import { minutesLeft } from "@/lib/tuneshine";
@@ -41,6 +42,19 @@ function Platter({ title, imageUrl, spinning }: { title: string; imageUrl: strin
   );
 }
 
+const WIDE = "(min-width: 768px)";
+
+/** Whether there's room for the record rack. Not hidden with CSS, so phones never load its covers. */
+function useWide() {
+  return useSyncExternalStore(onWideChange, () => window.matchMedia(WIDE).matches);
+}
+
+function onWideChange(changed: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+
 function Plaque({ label, value }: { label: string; value: number }) {
   return (
     <div className="stat-plaque inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5">
@@ -58,6 +72,7 @@ export function TurntablePage() {
   const [askedMood, setAskedMood] = useState("");
   // "This week" is measured from when the page opened; render stays pure
   const [openedAt] = useState(() => Date.now());
+  const wide = useWide();
   const { records, recent, loaded, play, removePlay, tuneshine } = useTurntable(PLAY_HISTORY);
 
   // "Spin this" from the iPhone widget opens /turntable?spin=<record id>: log it once, like a search pick
@@ -205,6 +220,9 @@ export function TurntablePage() {
           </div>
         )}
       </div>
+
+      {/* Like the iPhone app: the rack needs a wide screen, so phones go straight to the rest */}
+      {wide && loaded && records.length > 0 && <RecordRack records={records} startId={heroId} onPlay={play} />}
 
       {/* Below xl: one column in the order you use it. xl (1280+, room beside the sidebar): two columns.
           The column wrappers are `contents` on phones so their sections can interleave by order. */}

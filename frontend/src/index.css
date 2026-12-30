@@ -59,6 +59,9 @@
     --shadow-cover: 3px 0 10px oklch(0.10 0.02 50 / 0.55);
     --shadow-disc: 2px 4px 12px oklch(0.10 0.01 50 / 0.55);
     --sheen: oklch(1 0 0 / 0.07);
+    /* Over the art on a sleeve's spine, so the title reads on a white one */
+    --spine-shade: oklch(0.10 0.02 50 / 0.66);
+    --spine-title: oklch(0.93 0.02 80);
 
     /* Glass chrome */
     --glass-blur: blur(20px) saturate(1.6);
@@ -886,6 +889,109 @@
   }
   .shelf-item .item-title { font-size: 0.72rem; }
   .shelf-item .item-meta { font-size: 0.62rem; }
+}
+
+/* ─── Turntable: the record rack (wide screens) ───
+   Sleeves stand nearly edge-on along a plank. RecordRack.tsx sets each one's
+   transform as it scrolls. */
+.rack { position: relative; padding-bottom: 28px; }
+.rack::after,
+.rack::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.rack::after {
+  bottom: 6px;
+  height: 22px;
+  z-index: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg,
+    var(--shelf-dark) 0%, var(--shelf-plank) 8%, var(--shelf-light) 18%, var(--shelf-plank) 28%,
+    var(--shelf-dark) 40%, var(--shelf-plank) 50%, var(--shelf-light) 60%, var(--shelf-plank) 72%,
+    var(--shelf-dark) 82%, var(--shelf-plank) 92%, var(--shelf-light) 100%);
+  box-shadow: inset 0 2px 0 oklch(0.55 0.06 65 / 0.35), 0 4px 10px oklch(0.10 0.02 50 / 0.5);
+}
+.rack::before {
+  bottom: 0;
+  height: 6px;
+  border-radius: 0 0 2px 2px;
+  background: var(--shelf-dark);
+}
+.rack-scroller {
+  position: relative;
+  z-index: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* Room above for a sleeve pulled up under the pointer, and a lip onto the plank */
+  padding-top: 14px;
+  margin-bottom: -4px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, black 12px calc(100% - 12px), transparent);
+}
+.rack-scroller::-webkit-scrollbar { display: none; }
+.rack-row { display: flex; width: max-content; margin-inline: auto; }
+.rack-sleeve {
+  position: relative;
+  flex: none;
+  width: var(--slot);
+  height: var(--sleeve);
+  cursor: pointer;
+  outline: none;
+  transition: translate 0.18s ease;
+}
+.rack-sleeve:hover,
+.rack-sleeve:focus-visible { translate: 0 -10px; }
+.rack-sleeve:focus-visible .rack-spine { outline: 2px solid var(--ring); outline-offset: 1px; }
+.rack-face,
+.rack-spine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--sleeve);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--cover-blank);
+  /* The slot takes the clicks; faces lean into their neighbours' */
+  pointer-events: none;
+}
+.rack-face {
+  width: var(--sleeve);
+  display: grid;
+  place-items: center;
+  color: var(--cover-initial);
+  font: 700 calc(var(--sleeve) * 0.34) var(--font-heading);
+  backface-visibility: hidden;
+}
+.rack-face img,
+.rack-spine img { width: 100%; height: 100%; object-fit: cover; }
+.rack-spine { width: var(--spine); transform-origin: 0 50%; }
+.rack-spine img { object-position: left; }
+.rack-spine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--spine-shade);
+  box-shadow: inset 1px 0 0 var(--sheen);
+}
+.rack-title {
+  position: absolute;
+  z-index: 1;
+  inset: 8px 0;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  line-height: var(--spine);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--spine-title);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rack-sleeve { transition: none; }
 }
 
 /* ─── Turntable: the record on the platter ───
