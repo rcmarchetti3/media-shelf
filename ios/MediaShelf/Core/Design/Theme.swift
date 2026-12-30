@@ -111,6 +111,12 @@ enum Theme {
     static let vinylLabel = Color.oklch(0.52, 0.06, 65)
     static let vinylSpindle = Color.oklch(0.12, 0.01, 50)
     static let sheen = Color.oklch(1, 0, 0, alpha: 0.07)
+    /// The mat and rim under the record on the full-size deck.
+    static let platterMat = Color.oklch(0.30, 0.02, 55)
+    /// Darkens the sleeve's colors where they tint the deck.
+    static let deckShade = Color.oklch(0.18, 0.02, 55)
+    /// Over the art on a sleeve's spine, so `coverTitle` reads on a white one.
+    static let spineShade = Color.oklch(0.10, 0.02, 50, alpha: 0.66)
 
     // MARK: Status glows (the `.status-*` rules)
 

@@ -93,6 +93,7 @@ If you've written React, `@Observable` is roughly a store, `@State` is `useState
 - The shelf grid uses an even column count so it splits cleanly across the fold.
 - All bars are system bars with icon and title on every item, so iOS can move them to the side.
 - `ItemDetailView` uses `ArrangementView` so the cover and the metadata sit on either side of the hinge when the phone is half open.
+- Turntable has three looks, after the MD Vinyl app. Closed: one column. Open: a rack of your records above the same sections. Half folded on a desk (a horizontal `.division` region is active): covers to flip on the top half, the deck with its needle on the bottom. The hinge angle only squeezes the rack; it never picks the layout. Launch with `--mock-crate` for enough records to see it.
 - Test every pose with Xcode's device hub, not just portrait.
 
 ## Recommendations

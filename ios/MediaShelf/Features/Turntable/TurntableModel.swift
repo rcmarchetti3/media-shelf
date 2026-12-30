@@ -35,7 +35,15 @@ final class TurntableModel {
     static let recentShown = 10
     private static let maxMatches = 8
 
-    private(set) var records: [TurntableRecord] = []
+    private(set) var records: [TurntableRecord] = [] {
+        didSet {
+            crate = records.sorted { $0.filedUnder.localizedStandardCompare($1.filedUnder) == .orderedAscending }
+        }
+    }
+    /// Every record filed by artist, the way they stand on the Duo's rack.
+    private(set) var crate: [TurntableRecord] = []
+    /// The record you last put the needle on here, until it's lifted.
+    private(set) var needle: UUID?
     private(set) var recent: [Play] = []
     private(set) var picks: SavedPicks?
     private(set) var tuneshine: TuneshineStatus?
@@ -74,6 +82,12 @@ final class TurntableModel {
         return recent.first.map {
             Hero(id: $0.itemId, title: $0.title, artist: $0.artist, imageURL: imageURL(for: $0.itemId))
         }
+    }
+
+    /// The Tuneshine knows best. Without one, it's where you left the needle.
+    func isPlaying(_ id: UUID) -> Bool {
+        if let showing = tuneshine?.showing { return showing.itemId == id }
+        return needle == id
     }
 
     private func imageURL(for id: UUID) -> URL? {
@@ -141,7 +155,11 @@ final class TurntableModel {
         // over the saved set.
         let saved = (try? await picks) ?? nil
         if !isPicking { showNewest(saved) }
-        if let status = try? await tuneshine { self.tuneshine = status }
+        if let status = try? await tuneshine {
+            // The Tuneshine went back to what it was doing, so this record's over.
+            if let was = self.tuneshine?.showing?.itemId, status.showing == nil, needle == was { needle = nil }
+            self.tuneshine = status
+        }
     }
 
     /// The server's saved picks, or the ones made here if those are newer.
@@ -164,6 +182,7 @@ final class TurntableModel {
         isLogging = true
         do {
             let logged = try await api.logPlay(itemID)
+            needle = itemID
             say("Logged \(logged.title)", undo: .play(logged))
         } catch APIError.http(status: 404, detail: _) {
             say("That record isn't on your shelf")
@@ -182,6 +201,7 @@ final class TurntableModel {
     func removePlay(_ play: Play) async {
         do {
             try await api.deletePlay(play.id)
+            if needle == play.itemId, recent.first?.id == play.id { needle = nil }
             recent.removeAll { $0.id == play.id }
             say("Removed \(play.title) from your plays")
             await load()
@@ -206,10 +226,16 @@ final class TurntableModel {
         }
     }
 
+    /// The play stays logged; Undo is what takes that back.
+    func liftNeedle() async {
+        if tuneshine?.showing != nil { await stopTuneshine() } else { needle = nil }
+    }
+
     func stopTuneshine() async {
         do {
             try await api.stopTuneshine()
             tuneshine?.showing = nil
+            needle = nil
         } catch {
             say("Couldn't reach the Tuneshine")
         }
@@ -284,6 +310,7 @@ final class TurntableModel {
             switch undo {
             case .play(let play):
                 try await api.deletePlay(play.id)
+                if needle == play.itemId { needle = nil }
             case .letGo(let pick):
                 _ = try await api.updateCollectionItem(
                     pick.id, fields: ["status": .string(ItemStatus.owned.rawValue)])

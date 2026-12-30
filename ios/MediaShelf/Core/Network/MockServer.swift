@@ -7,6 +7,7 @@
 // Launch the app with `--mock-server` and it answers every /api/v1 route
 // from an in-memory store seeded with MockFixtures. Add `--mock-signed-in`
 // to skip the sign-in screen, `--mock-empty` for a shelf with nothing on it,
+// `--mock-crate` for forty more records,
 // or `--mock-link=<url>` to open a link as if it came from the widget.
 //
 // The mock has one account:
@@ -43,7 +44,9 @@ enum MockServer {
             Keychain.set(accessToken, for: .accessToken)
             Keychain.set(refreshToken, for: .refreshToken)
         }
-        MockStore.shared.reset(items: CommandLine.arguments.contains("--mock-empty") ? [] : MockFixtures.items)
+        let empty = CommandLine.arguments.contains("--mock-empty")
+        let crate = CommandLine.arguments.contains("--mock-crate") ? MockFixtures.crate : []
+        MockStore.shared.reset(items: empty ? [] : MockFixtures.items + crate)
     }
 
     /// Earlier builds saved the mock's address where the real one goes.
@@ -601,6 +604,13 @@ enum MockFixtures {
             id: id, userId: userID, mediaType: type, externalId: externalID ?? "ext-\(title.hashValue)",
             title: title, imageUrl: cover, metadata: metadata, rating: rating, status: status, notes: notes,
             tags: tags, isFavorite: favorite, addedAt: added, updatedAt: added, addedByName: "Tess Tester")
+    }
+
+    /// Enough records to fill the rack on the Turntable tab.
+    static let crate: [CollectionItem] = (1...40).map { number in
+        let letter = String(UnicodeScalar(UInt8(65 + number % 26)))
+        return item("\(letter) Side Band - Album \(number)", .vinyl, status: "owned", cover: cover("\(letter)\(number)"),
+                    daysAgo: 30 + number)
     }
 
     /// A believable small shelf: every type, every status, a long title, a

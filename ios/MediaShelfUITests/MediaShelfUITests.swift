@@ -65,6 +65,19 @@ final class MediaShelfUITests: XCTestCase {
         element.tap()
     }
 
+    /// Drag the page up until this element can be tapped. `app.swipeUp()` doesn't
+    /// move the page on iPhone Duo's open display, so drag in the window instead.
+    @MainActor
+    private func scrollUp(to element: XCUIElement, in app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        for _ in 0..<8 where !element.isHittable {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.25)),
+                       withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+        XCTAssertTrue(element.isHittable, "\(element) never scrolled on screen")
+    }
+
     /// A button, menu item, or static text with this label, wherever iOS put it.
     @MainActor
     private func anyControl(_ label: String, in app: XCUIApplication) -> XCUIElement {
@@ -252,7 +265,7 @@ final class MediaShelfUITests: XCTestCase {
         pick.tap()
         let play = app.buttons["turntable.play.Fleetwood Mac - Rumours"]
         assertExists(play, timeout: 15, "No picks came back", in: app)
-        while !play.isHittable { app.swipeUp() }
+        scrollUp(to: play, in: app)
         play.tap()
         assertExists(app.staticTexts["turntable.notice"], "Playing a pick should log it", in: app)
     }
