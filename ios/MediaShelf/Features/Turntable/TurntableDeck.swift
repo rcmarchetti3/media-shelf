@@ -77,6 +77,9 @@ struct TurntableDeck: View {
                            startPoint: .top, endPoint: .bottom)
         }
         .clipped()
+        // The cover is taller than the deck. Clipping hides the rest, but it
+        // would still take the touches meant for the half above.
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
         .animation(.easeInOut(duration: 0.4), value: record.id)
     }

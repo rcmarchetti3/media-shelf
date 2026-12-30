@@ -101,6 +101,8 @@ struct TurntableView: View {
                 Spacer()
                 if let hero = model.hero { heroPill(hero) }
             }
+            // The pill's height, so the rack doesn't jump when it appears.
+            .frame(minHeight: 44)
             RecordRack(records: model.crate, sleeve: height, openness: reduceMotion ? 1 : openness,
                        start: model.hero?.id, isDisabled: model.isLogging,
                        onPlay: log, onOpen: { path.append($0) })

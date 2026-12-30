@@ -25,37 +25,52 @@ struct RecordRack: View {
     let onOpen: (UUID) -> Void
 
     @State private var middle: UUID?
+    /// Where you last left the rack. `middle` wanders while the slots resize.
+    @State private var settled: UUID?
 
     var body: some View {
         let slot = RackGeometry.slot(sleeve: sleeve, openness: openness)
         VStack(spacing: -4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 0) {
-                    ForEach(records) { record in
-                        Button { onPlay(record.id) } label: {
-                            StandingSleeve(record: record, size: sleeve, slot: slot)
+            ScrollViewReader { rack in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(records) { record in
+                            Button { onPlay(record.id) } label: {
+                                StandingSleeve(record: record, size: sleeve, slot: slot)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isDisabled)
+                            .contextMenu {
+                                Button("Playing this", systemImage: "opticaldisc") { onPlay(record.id) }
+                                Button("Open", systemImage: "info.circle") { onOpen(record.id) }
+                            }
+                            .accessibilityLabel(record.spineText)
+                            .accessibilityHint("Logs a play")
+                            .accessibilityAction(named: "Open") { onOpen(record.id) }
+                            .accessibilityIdentifier("turntable.rack.\(record.title)")
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isDisabled)
-                        .contextMenu {
-                            Button("Playing this", systemImage: "opticaldisc") { onPlay(record.id) }
-                            Button("Open", systemImage: "info.circle") { onOpen(record.id) }
-                        }
-                        .accessibilityLabel(record.spineText)
-                        .accessibilityHint("Logs a play")
-                        .accessibilityAction(named: "Open") { onOpen(record.id) }
-                        .accessibilityIdentifier("turntable.rack.\(record.title)")
                     }
+                    .scrollTargetLayout()
+                    .frame(height: sleeve)
                 }
-                .scrollTargetLayout()
-                .frame(height: sleeve)
+                .scrollPosition(id: $middle, anchor: .center)
+                .onScrollPhaseChange { old, new in
+                    if new == .idle, old != .idle { settled = middle }
+                }
+                .onChange(of: slot) {
+                    if let settled { rack.scrollTo(settled, anchor: .center) }
+                }
+                .sidewaysStrip()
             }
-            .scrollPosition(id: $middle, anchor: .center)
-            .sidewaysStrip()
             .zIndex(1)
             ShelfPlank()
         }
-        .onAppear { if middle == nil { middle = start } }
+        .onAppear {
+            if middle == nil {
+                middle = start
+                settled = start
+            }
+        }
     }
 }
 
@@ -206,7 +221,9 @@ struct SleeveFlipper: View {
 
     var body: some View {
         let sleeve = sleeve
-        let slot = sleeve * 0.78
+        // Narrow enough that the second neighbours' slots are on screen, or the
+        // lazy stack leaves them out even though they're drawn tucked in.
+        let slot = min(sleeve * 0.78, width / 3 - 4)
         let front = records.firstIndex { $0.id == facing } ?? 0
         VStack(spacing: -4) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -231,7 +248,9 @@ struct SleeveFlipper: View {
                                     // Past the first neighbour they stack up close together.
                                     let tuck = max(abs(steps) - 1, 0) * sleeve * 0.42
                                     return cover
-                                        .rotation3DEffect(.degrees(-66 * near), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+                                        // Anchored low, so the near edge stays on the plank.
+                                        .rotation3DEffect(.degrees(-66 * near), axis: (x: 0, y: 1, z: 0),
+                                                          anchor: UnitPoint(x: 0.5, y: 0.95), perspective: 0.4)
                                         .scaleEffect(1 - 0.16 * abs(near), anchor: .bottom)
                                         .offset(x: steps < 0 ? tuck : -tuck)
                                 }
