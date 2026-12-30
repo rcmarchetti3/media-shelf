@@ -125,6 +125,10 @@ Replaces `YearReviewPage.tsx`, pushed from Home. One shelf per media type; tappi
 
 Not in the first pass. When it lands it'll be a section on Home: "You might like," a horizontal row of candidates with a one-line reason under each. Reserve the space in the Home layout but don't design it yet.
 
+### 11. Turntable
+
+Closed: one column, in the order you use it. Open: your records stand in a rack across the display, spines out, with everything else under it. Half folded on a desk: flip through covers on the upright half and drop the needle on the record on the flat half. Dropping it logs a play, lifting it stops the Tuneshine. The deck takes its color from the sleeve. No sound.
+
 ## Status values
 
 Statuses depend on media type. Labels as the web shows them.

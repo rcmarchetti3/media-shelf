@@ -580,6 +580,30 @@ struct TurntableModelAgainstMock {
         #expect(model.notice == nil)
     }
 
+    @Test("The needle stays on a record until it's lifted or the play is undone")
+    func needle() async throws {
+        let model = await loadedModel()
+        #expect(!model.isPlaying(MockFixtures.rumoursID))
+        await model.play(MockFixtures.rumoursID)
+        #expect(model.isPlaying(MockFixtures.rumoursID))
+
+        await model.liftNeedle()
+        #expect(!model.isPlaying(MockFixtures.rumoursID))
+        #expect(MockStore.shared.plays.count == 1, "Lifting it doesn't take the play back")
+
+        await model.play(MockFixtures.rumoursID)
+        await model.undo(try #require(model.notice))
+        #expect(!model.isPlaying(MockFixtures.rumoursID))
+        #expect(MockStore.shared.plays.count == 1)
+    }
+
+    @Test("The crate holds every record, filed by artist")
+    func crate() async {
+        let model = await loadedModel()
+        #expect(Set(model.crate.map(\.id)) == Set(model.records.map(\.id)))
+        #expect(model.crate.map(\.title) == model.crate.map(\.title).sorted())
+    }
+
     @Test("The played shelf shows a record once, newest first")
     func playedShelf() async throws {
         let model = await loadedModel()

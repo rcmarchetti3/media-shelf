@@ -6,7 +6,12 @@
 //
 // Compact (outer display): one column, in the order you use it. Regular
 // (inner display): two equal columns, so the gap between them sits near the
-// fold, with the dust shelf running underneath.
+// fold, with the dust shelf running underneath. Above them, your records
+// stand in a rack across the whole display.
+//
+// Half folded on a desk, the inner display becomes a turntable: covers to
+// flip through on the upright half, with all of the above under them, and
+// the deck on the half that lies flat.
 
 import SwiftUI
 
@@ -17,26 +22,24 @@ struct TurntableView: View {
     @State private var model = TurntableModel()
     @State private var mood = ""
 
+    /// Records opened from the rack, the flipper, or any link on the page.
+    @State private var path: [UUID] = []
+    /// The sleeve facing you when the phone stands half folded.
+    @State private var facing: UUID?
+    /// How far open the hinge is, for squeezing the rack.
+    @State private var openness = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    if model.isLoaded {
-                        plaques
-                        sections
-                        dustShelf
-                    }
-                }
-                .padding(.vertical)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .shelfBackground()
-            .navigationTitle("Turntable")
-            .navigationBarTitleDisplayMode(.inline)
-            .refreshable { await model.load() }
-            .overlay { placeholder }
-            .safeAreaInset(edge: .bottom) { TurntableNoticeBar(model: model, screen: "turntable") }
-            .navigationDestination(for: UUID.self) { ItemDetailView(itemID: $0) }
+        NavigationStack(path: $path) {
+            content
+                .scrollDismissesKeyboard(.interactively)
+                .shelfBackground()
+                .navigationTitle("Turntable")
+                .navigationBarTitleDisplayMode(.inline)
+                .refreshable { await model.load() }
+                .overlay { placeholder }
+                .navigationDestination(for: UUID.self) { ItemDetailView(itemID: $0) }
         }
         .task {
             if !logPendingSpin() { await model.load() }
@@ -46,6 +49,146 @@ struct TurntableView: View {
         .onChange(of: scenePhase) { old, new in
             if new == .active, old != .active, model.isLoaded { Task { await model.load() } }
         }
+    }
+
+    // MARK: Poses
+
+    @ViewBuilder
+    private var content: some View {
+        if sizeClass == .regular {
+            GeometryReader { geo in
+                if let fold = deskFold(in: geo), !model.crate.isEmpty {
+                    standing(fold: fold, width: geo.size.width)
+                } else {
+                    page(rackHeight: min(geo.size.height * 0.58, geo.size.width * 0.5, 270))
+                }
+            }
+            .modifier(HingeOpenness(openness: $openness))
+        } else {
+            page(rackHeight: nil)
+        }
+    }
+
+    /// The crease, when it runs across the screen and the phone is part folded:
+    /// the pose where the bottom half lies on a desk.
+    private func deskFold(in geo: GeometryProxy) -> CGRect? {
+        guard #available(iOS 27.1, *),
+              let fold = geo.reservedRegions(kind: .division).first?.frame,
+              fold.width > fold.height, fold.minY > 0, fold.maxY < geo.size.height
+        else { return nil }
+        return fold
+    }
+
+    private func page(rackHeight: CGFloat?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                if model.isLoaded {
+                    if let rackHeight, !model.crate.isEmpty { rack(rackHeight) }
+                    plaques
+                    sections(twoColumns: sizeClass == .regular)
+                    dustShelf
+                }
+            }
+            .padding(.vertical)
+        }
+        .safeAreaInset(edge: .bottom) { TurntableNoticeBar(model: model, screen: "turntable") }
+    }
+
+    private func rack(_ height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                SectionHeading("Your records")
+                Spacer()
+                if let hero = model.hero { heroPill(hero) }
+            }
+            RecordRack(records: model.crate, sleeve: height, openness: reduceMotion ? 1 : openness,
+                       start: model.hero?.id, isDisabled: model.isLogging,
+                       onPlay: log, onOpen: { path.append($0) })
+        }
+        .padding(.horizontal)
+    }
+
+    /// What's on, up beside the rack. The full version is further down.
+    private func heroPill(_ hero: TurntableModel.Hero) -> some View {
+        NavigationLink(value: hero.id) {
+            HStack(spacing: 10) {
+                VinylDisc(title: hero.title, imageURL: hero.imageURL, isSpinning: model.isPlaying(hero.id), size: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(heroCaption.uppercased())
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundStyle(Theme.brass)
+                    Text(hero.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.foreground)
+                }
+                .lineLimit(1)
+            }
+            .padding(.leading, 5)
+            .padding(.trailing, 14)
+            .padding(.vertical, 5)
+            .background(Theme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 260, alignment: .trailing)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("turntable.pill")
+    }
+
+    private var facingRecord: TurntableRecord? {
+        model.crate.first { $0.id == facing } ?? model.crate.first
+    }
+
+    private func standing(fold: CGRect, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 32) {
+                    flipper(width: width, height: fold.minY)
+                    plaques
+                    sections(twoColumns: false)
+                    dustShelf
+                }
+                .padding(.bottom)
+            }
+            .frame(height: fold.minY)
+            .clipped()
+            Color.clear.frame(height: fold.height)
+            if let record = facingRecord {
+                TurntableDeck(record: record, isPlaying: model.isPlaying(record.id), isDisabled: model.isLogging,
+                              onDrop: { log(record.id) },
+                              onLift: { Task { await model.liftNeedle() } })
+            }
+        }
+        // Over the deck rather than under it, so the deck doesn't shrink.
+        .overlay(alignment: .bottom) { TurntableNoticeBar(model: model, screen: "turntable") }
+        .onAppear { if facing == nil { facing = model.hero?.id ?? model.crate.first?.id } }
+        // A pick or a search result put on from the list comes to the front.
+        .onChange(of: model.hero?.id) { _, id in
+            guard let id else { return }
+            withAnimation(reduceMotion ? nil : .snappy) { facing = id }
+        }
+    }
+
+    private func flipper(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            if let record = facingRecord {
+                VStack(spacing: 1) {
+                    Text(record.title).font(Theme.heading(.headline)).foregroundStyle(Theme.foreground)
+                    if !record.artist.isEmpty, !record.title.hasPrefix(record.artist) {
+                        Text(record.artist).font(.caption).foregroundStyle(Theme.mutedForeground)
+                    }
+                }
+                .lineLimit(1)
+                .padding(.horizontal)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("turntable.facing")
+            }
+            // What's left of the half after the title and the plank.
+            SleeveFlipper(records: model.crate, sleeve: max(min(height - 84, width * 0.5), 80), width: width,
+                          facing: $facing, onOpen: { path.append($0) })
+        }
+        .padding(.top, 8)
     }
 
     /// "Spin this" from the widget. Runs on its own so switching tabs can't
@@ -73,8 +216,8 @@ struct TurntableView: View {
     }
 
     @ViewBuilder
-    private var sections: some View {
-        if sizeClass == .regular {
+    private func sections(twoColumns: Bool) -> some View {
+        if twoColumns {
             HStack(alignment: .top, spacing: 32) {
                 VStack(alignment: .leading, spacing: 32) {
                     platter
@@ -307,6 +450,22 @@ struct TurntableView: View {
                     .accessibilityIdentifier("turntable.dust.\(record.title)")
                 }
             }
+        }
+    }
+}
+
+/// Follows the hinge, so folding the phone squeezes the rack.
+private struct HingeOpenness: ViewModifier {
+    @Binding var openness: Double
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.onHingeChange { _, new in
+                let now = new.hinge.map { RackGeometry.openness(hingeDegrees: $0.angle.degrees) } ?? 1
+                if now != openness { openness = now }
+            }
+        } else {
+            content
         }
     }
 }

@@ -481,3 +481,43 @@ struct PasskeyTests {
         #expect(!json.contains("userHandle"))
     }
 }
+
+@Suite("Turntable deck and rack")
+struct TurntableGeometryTests {
+    /// About the bottom half of iPhone Duo, half folded.
+    private let arm = Tonearm(deck: CGSize(width: 462, height: 250))
+
+    @Test("The needle rests off the record and plays on its grooves")
+    func restAndPlay() {
+        #expect(!arm.isOverRecord(arm.resting))
+        #expect(arm.isOverRecord(arm.playing))
+        let tip = arm.tip(at: arm.playing)
+        let out = hypot(tip.x - arm.platter.x, tip.y - arm.platter.y) / arm.radius
+        #expect(out > 0.45 && out < 0.95, "On the grooves, clear of the label and the rim")
+    }
+
+    @Test("The arm follows a finger but stops at its rest and before the label")
+    func follows() {
+        #expect(abs(arm.angle(toward: arm.tip(at: arm.playing)) - arm.playing) < 0.001)
+        #expect(arm.angle(toward: CGPoint(x: 460, y: 240)) == arm.resting)
+        #expect(arm.angle(toward: CGPoint(x: 0, y: 60)) == arm.playing + 12)
+    }
+
+    @Test("Folding squeezes the rack, and flat opens it all the way")
+    func squeeze() {
+        #expect(RackGeometry.openness(hingeDegrees: 180) == 1)
+        #expect(RackGeometry.openness(hingeDegrees: 60) == 0)
+        #expect(RackGeometry.slot(sleeve: 260, openness: 0) < RackGeometry.slot(sleeve: 260, openness: 1))
+        #expect(RackGeometry.slot(sleeve: 260, openness: 0) > RackGeometry.spine)
+    }
+
+    @Test("Sleeves face the middle from both sides and are edge-on there")
+    func turns() {
+        let left = RackGeometry.turn(at: -1, sleeve: 260, slot: 60)
+        #expect(left > 45 && left < 90)
+        #expect(RackGeometry.turn(at: 1, sleeve: 260, slot: 60) == -left)
+        #expect(abs(RackGeometry.turn(at: 0, sleeve: 260, slot: 60)) == 90)
+        #expect(RackGeometry.spineOffset(at: -1, slot: 60) == 0)
+        #expect(RackGeometry.spineOffset(at: 1, slot: 60) == 60 - RackGeometry.spine)
+    }
+}
